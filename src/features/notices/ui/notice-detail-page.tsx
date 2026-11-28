@@ -188,7 +188,13 @@ export function NoticeDetailPage({
 
             <NoticeDetailImageGallery images={notice.images} variant="scroll" />
 
-            {notice.link ? <NoticeDetailLinkCard link={notice.link} /> : null}
+            {notice.links.length > 0 ? (
+              <div className="flex w-full flex-col gap-(--umc-spacing-gap-8)">
+                {notice.links.map((link) => (
+                  <NoticeDetailLinkCard key={link.id} link={link} />
+                ))}
+              </div>
+            ) : null}
 
             {notice.poll != null ? (
               <NoticeDetailVoteCard

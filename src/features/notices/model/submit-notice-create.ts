@@ -31,6 +31,7 @@ import {
   getNoticeCreateLinkDraftValidation,
   isNoticeCreateLinkUrl,
   NOTICE_CREATE_LINK_INVALID_MESSAGE,
+  NOTICE_CREATE_LINK_MAX,
 } from "./notice-create-link"
 import { NOTICE_CREATE_PUBLISH_SERVER_ERROR_MESSAGE } from "./notice-outcomes"
 import {
@@ -130,6 +131,9 @@ export function validateNoticeCreateForm(
   }
   if (form.links.some((link) => !isNoticeCreateLinkUrl(link))) {
     return NOTICE_CREATE_LINK_INVALID_MESSAGE
+  }
+  if (form.links.length > NOTICE_CREATE_LINK_MAX) {
+    return `링크는 최대 ${NOTICE_CREATE_LINK_MAX}개까지 추가할 수 있어요`
   }
   return null
 }

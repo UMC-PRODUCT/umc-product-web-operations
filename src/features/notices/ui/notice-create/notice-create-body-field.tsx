@@ -15,6 +15,7 @@ import {
 } from "../../model/notice-content-markdown"
 import { NOTICE_CREATE_CONTENT_MAX_LENGTH } from "../../model/notice-create-form"
 import { NoticeCreateContentToolbar } from "./notice-create-content-toolbar"
+import { useNoticeBodyFieldUndo } from "./use-notice-body-field-undo"
 
 const BODY_FIELD_MIN_HEIGHT_PX = 214
 const BODY_FIELD_MAX_HEIGHT_PX = 640
@@ -100,6 +101,15 @@ export function NoticeCreateBodyField({
     [value],
   )
 
+  const { commitChange, onTextareaKeyDown } = useNoticeBodyFieldUndo({
+    onAfterHistoryApply: (entry) => {
+      syncToolbarFromCaret(entry.value)
+    },
+    onChange,
+    textareaRef,
+    value,
+  })
+
   const applyMarkdownEdit = useCallback(
     (result: {
       selectionEnd: number
@@ -115,7 +125,7 @@ export function NoticeCreateBodyField({
         return
       }
 
-      onChange(result.value)
+      commitChange(result.value)
 
       requestAnimationFrame(() => {
         textarea.focus()
@@ -123,7 +133,7 @@ export function NoticeCreateBodyField({
         syncToolbarFromCaret(result.value)
       })
     },
-    [onChange, syncToolbarFromCaret],
+    [commitChange, syncToolbarFromCaret],
   )
 
   const applyFormat = useCallback(
@@ -223,9 +233,10 @@ export function NoticeCreateBodyField({
             className={NESTED_TEXT_AREA_CLASS}
             maxLength={NOTICE_CREATE_CONTENT_MAX_LENGTH}
             onChange={(event) => {
-              onChange(event.target.value)
+              commitChange(event.target.value)
               syncToolbarFromCaret(event.target.value)
             }}
+            onKeyDown={onTextareaKeyDown}
             onClick={() => {
               syncToolbarFromCaret()
             }}

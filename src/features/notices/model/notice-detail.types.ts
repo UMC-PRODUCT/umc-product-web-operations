@@ -34,7 +34,7 @@ export type NoticeDetail = Notice & {
   authorDisplay: string
   body: string
   images: NoticeImageAsset[]
-  link?: NoticeLinkAttachment
+  links: NoticeLinkAttachment[]
   poll?: NoticePoll
   targetDisplay: string
   /** `createdAt`보다 `updatedAt`이 늦을 때만 상세 메타에 수정 일시 표시 */

@@ -216,7 +216,8 @@ describe("mapNoticeDetailResponse", () => {
 
     expect(detail.body).toBe("본문")
     expect(detail.images).toHaveLength(1)
-    expect(detail.link?.url).toBe("https://forms.gle/test")
+    expect(detail.links).toHaveLength(1)
+    expect(detail.links[0]?.url).toBe("https://forms.gle/test")
     expect(detail.poll?.options[0]?.isSelected).toBe(true)
     expect(detail.poll?.settingsLabel).toContain("복수선택")
     expect(detail.hasBeenUpdated).toBe(true)

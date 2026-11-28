@@ -116,6 +116,7 @@ export function NoticeCreateSummaryPanel({
             size="sm"
             type="button"
             variant="fill"
+            isLoading={isSubmitting}
           >
             게시하기
           </Button>
