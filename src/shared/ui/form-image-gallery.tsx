@@ -184,9 +184,11 @@ export function FormImageGallery({
   const persistedCount = existingImages.length
   const totalImageCount = persistedCount + imageFiles.length
   const showAddSlot = totalImageCount < maxImages
-  const placeholderCount = showEmptyPlaceholders
-    ? maxImages - totalImageCount - (showAddSlot ? 1 : 0)
-    : 0
+  // 실제 이미지가 하나도 없으면 체커보드 placeholder도 두지 않는다.
+  const placeholderCount =
+    showEmptyPlaceholders && totalImageCount > 0
+      ? maxImages - totalImageCount - (showAddSlot ? 1 : 0)
+      : 0
   const scrollTileCount = totalImageCount + placeholderCount
   const galleryLayoutWidthPx = layoutMaxWidthPx ?? IMAGE_GALLERY_MAX_WIDTH_PX
   const scrollViewportWidthPx =
@@ -251,9 +253,7 @@ export function FormImageGallery({
     })
   }
 
-  // 빈 체커보드 placeholder만으로는 좌우 인디케이터를 띄우지 않는다.
   const hasLikelyOverflow =
-    totalImageCount > 0 &&
     estimateGalleryScrollWidth(scrollTileCount) > scrollViewportWidthPx
 
   return (
