@@ -23,7 +23,7 @@ const IMAGE_GALLERY_MAX_WIDTH_PX = 710
 const IMAGE_SCROLL_NAV_ICON_BUTTON_CLASS =
   "absolute top-1/2 z-10 -translate-y-1/2 [--umc-icon-button-bg-pressed:var(--umc-color-icon-neutral-strong-600)] [--umc-icon-button-bg:var(--umc-color-icon-neutral-strong-600)]"
 
-/** Figma AddImage filled slot — light checkerboard tile */
+/** 로드 실패·src 없음 등 예외 시에만 실제 이미지를 대체하는 placeholder */
 const FORM_GALLERY_CHECKERBOARD_SRC =
   "/assets/notices/notice-create-gallery-checkerboard.png"
 
@@ -59,12 +59,13 @@ type FormImageGalleryProps = {
   onRemove: (index: number) => void
   onRemoveExisting?: (index: number) => void
   onUploadReject?: () => void
-  showEmptyPlaceholders?: boolean
   maxImages?: number
   addDescription?: ReactNode
   className?: string
   layoutMaxWidthPx?: number
 }
+
+type ImageLoadStatus = "loading" | "ready" | "error"
 
 function estimateGalleryScrollWidth(tileCount: number) {
   if (tileCount <= 0) {
@@ -73,7 +74,7 @@ function estimateGalleryScrollWidth(tileCount: number) {
   return tileCount * IMAGE_TILE_SIZE_PX + (tileCount - 1) * IMAGE_TILE_GAP_PX
 }
 
-function FormImageCheckerboard({ className }: { className?: string }) {
+function FormImagePlaceholder({ className }: { className?: string }) {
   return (
     <div
       aria-hidden
@@ -88,6 +89,24 @@ function FormImageCheckerboard({ className }: { className?: string }) {
   )
 }
 
+function ImageRemoveButton({ onRemove }: { onRemove: () => void }) {
+  return (
+    <button
+      aria-label="이미지 삭제"
+      className="absolute top-2 right-2 flex size-8 items-center justify-center"
+      onClick={onRemove}
+      type="button"
+    >
+      <RemoveCircleIcon
+        aria-hidden
+        className="text-icon-neutral-weak-400"
+        size={32}
+        weight="fill"
+      />
+    </button>
+  )
+}
+
 function FormGalleryExistingImagePreview({
   image,
   onRemove,
@@ -95,27 +114,37 @@ function FormGalleryExistingImagePreview({
   image: FormGalleryExistingImage
   onRemove: () => void
 }) {
+  const hasSrc = Boolean(image.src.trim())
+  const [status, setStatus] = useState<ImageLoadStatus>(
+    hasSrc ? "loading" : "error",
+  )
+
+  useEffect(() => {
+    setStatus(hasSrc ? "loading" : "error")
+  }, [hasSrc, image.src])
+
   return (
     <div className="relative size-[160px] shrink-0 overflow-hidden rounded-(--umc-radius-14)">
-      <FormImageCheckerboard className="absolute inset-0 size-full" />
-      <img
-        alt=""
-        className="absolute inset-0 size-full object-cover"
-        src={image.src}
-      />
-      <button
-        aria-label="이미지 삭제"
-        className="absolute top-2 right-2 flex size-8 items-center justify-center"
-        onClick={onRemove}
-        type="button"
-      >
-        <RemoveCircleIcon
-          aria-hidden
-          className="text-icon-neutral-weak-400"
-          size={32}
-          weight="fill"
+      {status !== "ready" ? (
+        <FormImagePlaceholder className="absolute inset-0 size-full" />
+      ) : null}
+      {hasSrc ? (
+        <img
+          alt=""
+          className={cn(
+            "absolute inset-0 size-full object-cover",
+            status !== "ready" && "opacity-0",
+          )}
+          onError={() => {
+            setStatus("error")
+          }}
+          onLoad={() => {
+            setStatus("ready")
+          }}
+          src={image.src}
         />
-      </button>
+      ) : null}
+      <ImageRemoveButton onRemove={onRemove} />
     </div>
   )
 }
@@ -128,10 +157,12 @@ function FormImagePreview({
   onRemove: () => void
 }) {
   const [previewUrl, setPreviewUrl] = useState<string>()
+  const [status, setStatus] = useState<ImageLoadStatus>("loading")
 
   useEffect(() => {
     const url = URL.createObjectURL(file)
     setPreviewUrl(url)
+    setStatus("loading")
     return () => {
       URL.revokeObjectURL(url)
     }
@@ -139,27 +170,26 @@ function FormImagePreview({
 
   return (
     <div className="relative size-[160px] shrink-0 overflow-hidden rounded-(--umc-radius-14)">
-      <FormImageCheckerboard className="absolute inset-0 size-full" />
+      {status !== "ready" ? (
+        <FormImagePlaceholder className="absolute inset-0 size-full" />
+      ) : null}
       {previewUrl ? (
         <img
           alt=""
-          className="absolute inset-0 size-full object-cover"
+          className={cn(
+            "absolute inset-0 size-full object-cover",
+            status !== "ready" && "opacity-0",
+          )}
+          onError={() => {
+            setStatus("error")
+          }}
+          onLoad={() => {
+            setStatus("ready")
+          }}
           src={previewUrl}
         />
       ) : null}
-      <button
-        aria-label="이미지 삭제"
-        className="absolute top-2 right-2 flex size-8 items-center justify-center"
-        onClick={onRemove}
-        type="button"
-      >
-        <RemoveCircleIcon
-          aria-hidden
-          className="text-icon-neutral-weak-400"
-          size={32}
-          weight="fill"
-        />
-      </button>
+      <ImageRemoveButton onRemove={onRemove} />
     </div>
   )
 }
@@ -171,7 +201,6 @@ export function FormImageGallery({
   onRemove,
   onRemoveExisting,
   onUploadReject,
-  showEmptyPlaceholders = true,
   maxImages = DEFAULT_MAX_IMAGES,
   addDescription = IMAGE_ADD_DESCRIPTION,
   className,
@@ -184,10 +213,6 @@ export function FormImageGallery({
   const persistedCount = existingImages.length
   const totalImageCount = persistedCount + imageFiles.length
   const showAddSlot = totalImageCount < maxImages
-  const placeholderCount = showEmptyPlaceholders
-    ? maxImages - totalImageCount - (showAddSlot ? 1 : 0)
-    : 0
-  const scrollTileCount = totalImageCount + placeholderCount
   const galleryLayoutWidthPx = layoutMaxWidthPx ?? IMAGE_GALLERY_MAX_WIDTH_PX
   const scrollViewportWidthPx =
     galleryLayoutWidthPx -
@@ -211,13 +236,7 @@ export function FormImageGallery({
 
   useLayoutEffect(() => {
     updateScrollState()
-  }, [
-    imageFiles.length,
-    persistedCount,
-    placeholderCount,
-    showAddSlot,
-    updateScrollState,
-  ])
+  }, [imageFiles.length, persistedCount, showAddSlot, updateScrollState])
 
   useEffect(() => {
     const element = scrollRef.current
@@ -252,7 +271,7 @@ export function FormImageGallery({
   }
 
   const hasLikelyOverflow =
-    estimateGalleryScrollWidth(scrollTileCount) > scrollViewportWidthPx
+    estimateGalleryScrollWidth(totalImageCount) > scrollViewportWidthPx
 
   return (
     <div
@@ -303,9 +322,6 @@ export function FormImageGallery({
                 onRemove(index)
               }}
             />
-          ))}
-          {Array.from({ length: placeholderCount }, (_, index) => (
-            <FormImageCheckerboard key={`placeholder-${index}`} />
           ))}
         </div>
 
