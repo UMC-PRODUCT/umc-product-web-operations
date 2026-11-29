@@ -8,6 +8,7 @@ import {
   formatNoticeListDate,
   formatNoticeVotePeriod,
 } from "./format-notice-date"
+import { toNoticeVoteOptionVoter } from "./format-notice-vote-option-voter"
 import { NOTICE_PART_LABELS } from "./notice-part-options"
 import { recomputePollPercents } from "./notice-poll-vote"
 import { resolveStaffRecipientDisplayLabel } from "./notice-staff-recipient-display"
@@ -172,19 +173,27 @@ export function mapNoticeVoteInfoToPoll(
   const selectedIds = new Set(vote.mySelectedOptionIds ?? [])
 
   const options = recomputePollPercents(
-    vote.options.map((option) => ({
-      id: String(option.optionId),
-      isSelected: selectedIds.has(option.optionId),
-      label: option.content,
-      progressPercent: 0,
-      voteCount: Number(option.voteCount) || 0,
-    })),
+    vote.options.map((option) => {
+      const voters = option.selectedMembers?.map((member, memberIndex) =>
+        toNoticeVoteOptionVoter(member, memberIndex),
+      )
+
+      return {
+        id: String(option.optionId),
+        isSelected: selectedIds.has(option.optionId),
+        label: option.content,
+        progressPercent: 0,
+        voteCount: Number(option.voteCount) || 0,
+        ...(voters != null && voters.length > 0 ? { voters } : {}),
+      }
+    }),
   )
 
   return {
     id: String(vote.voteId),
     options,
     participantCount: Number(vote.totalParticipants) || 0,
+    isAnonymous: vote.isAnonymous,
     periodLabel: formatNoticeVotePeriod(vote.startsAt, vote.endsAtExclusive),
     settingsLabel: settings.join(" · "),
     status: resolveNoticeVoteUiStatus(vote),

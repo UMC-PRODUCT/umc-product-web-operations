@@ -55,6 +55,16 @@ export type SubmitNoticeCreateProgress = {
   voted?: boolean[]
 }
 
+/** 투표 초안만 바뀐 경우 — 이미 생성된 공지는 유지하고 투표 첨부 단계만 다시 시도 */
+export function resetSubmitNoticeCreateVoteProgress(
+  progress: SubmitNoticeCreateProgress,
+): void {
+  if (progress.voted == null) {
+    return
+  }
+  progress.voted = progress.voted.map(() => false)
+}
+
 export type SubmitNoticeCreateOutcome =
   | { kind: "success"; noticeId: number }
   | { kind: "forbidden"; progress?: SubmitNoticeCreateProgress }

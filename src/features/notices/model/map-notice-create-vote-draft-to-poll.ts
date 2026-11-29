@@ -30,6 +30,7 @@ export function mapNoticeCreateVoteDraftToPoll(
 
   return {
     id: NOTICE_CREATE_VOTE_PREVIEW_POLL_ID,
+    isAnonymous: draft.isAnonymous,
     options: draft.options.map((label, index) => ({
       id: String(index + 1),
       label: label.trim(),

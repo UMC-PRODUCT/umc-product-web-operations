@@ -12,18 +12,27 @@ export type NoticeLinkAttachment = {
   url: string
 }
 
+export type NoticeVoteOptionVoter = {
+  displayName: string
+  id: string
+  orgMeta: string
+}
+
 export type NoticePollOption = {
   id: string
   isSelected?: boolean
   label: string
   progressPercent: number
   voteCount: number
+  /** 기명투표 시 옵션별 투표자 (API `selectedMembers`) */
+  voters?: NoticeVoteOptionVoter[]
 }
 
 export type NoticePoll = {
   id: string
   options: NoticePollOption[]
   participantCount: number
+  isAnonymous: boolean
   periodLabel: string
   settingsLabel: string
   status: "in_progress" | "closed"

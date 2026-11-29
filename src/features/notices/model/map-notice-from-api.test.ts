@@ -284,4 +284,57 @@ describe("mapNoticeDetailResponse", () => {
     expect(detail.poll?.options).toHaveLength(2)
     expect(detail.hasVote).toBe(true)
   })
+
+  it("maps named vote option voters from selectedMembers", () => {
+    const detail = mapNoticeDetailResponse({
+      id: 1,
+      title: "기명 투표",
+      content: "본문",
+      createdAt: "2026-10-20T05:00:00.000Z",
+      updatedAt: "2026-10-20T05:00:00.000Z",
+      mustRead: false,
+      viewCount: 0,
+      authorMemberId: 2,
+      author: { memberId: 2, name: "작성자" },
+      images: [],
+      links: [],
+      vote: {
+        voteId: 9,
+        title: "일정",
+        allowMultipleChoice: false,
+        isAnonymous: false,
+        status: "CLOSED",
+        startsAt: "2026-10-01T05:00:00.000Z",
+        endsAtExclusive: "2026-10-10T05:00:00.000Z",
+        totalParticipants: 2,
+        options: [
+          {
+            optionId: 100,
+            content: "토요일 오전",
+            voteCount: 2,
+            voteRate: 1,
+            selectedMembers: [
+              {
+                memberId: 1,
+                nickname: "닉네임",
+                name: "이름",
+                chapterName: "서울 지부",
+                schoolName: "동양미래대",
+                part: "WEB",
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(detail.poll?.isAnonymous).toBe(false)
+    expect(detail.poll?.options[0]?.voters).toEqual([
+      {
+        id: "1",
+        displayName: "닉네임 / 이름",
+        orgMeta: "서울 지부 · 동양미래대 · Web",
+      },
+    ])
+  })
 })
