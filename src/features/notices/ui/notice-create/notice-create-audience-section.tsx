@@ -24,6 +24,7 @@ import {
   applyNoticeSchoolExecutiveChallengerCreateLock,
   NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE,
 } from "../../model/notice-school-executive-access"
+import { NOTICE_STAFF_CREATE_ENABLED } from "../../model/notice-staff-ui"
 import { NoticeCreateSection } from "./notice-create-section"
 
 import type { NoticeCreateFormLocks } from "./notice-create-form-locks"
@@ -319,20 +320,25 @@ export function NoticeCreateAudienceSection({
           <Checkbox
             checked={form.staffEnabled}
             color={
-              lockAudienceAndTarget
+              !NOTICE_STAFF_CREATE_ENABLED || lockAudienceAndTarget
                 ? "neutral"
                 : form.staffEnabled
                   ? "brand"
                   : "neutral"
             }
             disabled={
+              !NOTICE_STAFF_CREATE_ENABLED ||
               challengerAudienceLocked ||
               schoolStaffAudienceLocked ||
               lockAudienceAndTarget
             }
             labelPlacement="end"
             onCheckedChange={(checked) => {
-              if (challengerAudienceLocked || schoolStaffAudienceLocked) {
+              if (
+                !NOTICE_STAFF_CREATE_ENABLED ||
+                challengerAudienceLocked ||
+                schoolStaffAudienceLocked
+              ) {
                 return
               }
 

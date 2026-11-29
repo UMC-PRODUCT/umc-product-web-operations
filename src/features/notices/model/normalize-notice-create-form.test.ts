@@ -23,6 +23,8 @@ const BASE_CONTEXT: NormalizeNoticeCreateFormContext = {
   schoolStaffCreateLock: null,
   noticeCreateSuperAdmin: false,
   sessionGisuId: 9,
+  // 단위 테스트는 운영진 작성 보정 로직을 검증하므로 플래그를 켠다.
+  staffNoticeCreateEnabled: true,
 }
 
 function createForm(
@@ -36,6 +38,16 @@ describe("normalizeNoticeCreateForm", () => {
     const form = createForm()
 
     expect(normalizeNoticeCreateForm(form, BASE_CONTEXT)).toBe(form)
+  })
+
+  it("운영진 대상 작성이 꺼져 있으면 staffEnabled를 끈다", () => {
+    const result = normalizeNoticeCreateForm(
+      createForm({ staffEnabled: true, staffScope: "ALL_STAFF" }),
+      { ...BASE_CONTEXT, staffNoticeCreateEnabled: false },
+    )
+
+    expect(result.staffEnabled).toBe(false)
+    expect(result.staffScope).toBeNull()
   })
 
   it("슈퍼어드민은 종류·대상 잠금 보정을 적용하지 않는다", () => {

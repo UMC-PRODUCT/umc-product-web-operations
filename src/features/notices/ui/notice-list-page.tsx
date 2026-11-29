@@ -47,6 +47,7 @@ import {
   canCreateNotice,
   type NoticeOperatorSession,
 } from "../model/notice-session"
+import { NOTICE_STAFF_LIST_TAB_VISIBLE } from "../model/notice-staff-ui"
 import {
   hasAppliedNoticeListApiFilters,
   isNoticeListClientFilterForbidden,
@@ -132,7 +133,11 @@ export function NoticeListPage({ adminSession, session }: NoticeListPageProps) {
     () => resolveNoticeListViewState(rawLocationState),
     [rawLocationState],
   )
-  const audience = parseNoticeListAudience(locationState.listAudience)
+  const requestedAudience = parseNoticeListAudience(locationState.listAudience)
+  const audience =
+    !NOTICE_STAFF_LIST_TAB_VISIBLE && requestedAudience === "staff"
+      ? "challenger"
+      : requestedAudience
   const [page, setPage] = useState(() => locationState.listPage ?? 1)
   const showCreateNoticeButton = canCreateNotice(session)
 
@@ -141,6 +146,29 @@ export function NoticeListPage({ adminSession, session }: NoticeListPageProps) {
       setPage(locationState.listPage)
     }
   }, [locationState.listPage])
+
+  useEffect(() => {
+    if (NOTICE_STAFF_LIST_TAB_VISIBLE || requestedAudience !== "staff") {
+      return
+    }
+
+    setPage(1)
+    const nextState = buildNoticeLocationState({
+      listAudience: "challenger",
+      listPage: 1,
+      listFilters: buildNoticeListFilterSearchParams({
+        audience: "challenger",
+        filters: DEFAULT_FILTERS,
+      }),
+    })
+    rememberNoticeListView(nextState)
+    void navigate({
+      replace: true,
+      search: {},
+      state: nextState,
+      to: "/notices",
+    })
+  }, [navigate, requestedAudience])
 
   const routeFilters = useMemo(
     () => noticeFiltersFromLocationState(locationState, audience),
@@ -600,7 +628,9 @@ export function NoticeListPage({ adminSession, session }: NoticeListPageProps) {
           >
             <TabList aria-label="공지 유형" className="w-auto shrink-0">
               <Tab value="challenger">챌린저 공지</Tab>
-              <Tab value="staff">운영진 공지</Tab>
+              {NOTICE_STAFF_LIST_TAB_VISIBLE ? (
+                <Tab value="staff">운영진 공지</Tab>
+              ) : null}
             </TabList>
           </Tabs>
           <div
