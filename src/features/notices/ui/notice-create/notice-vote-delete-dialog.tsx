@@ -17,7 +17,7 @@ export function NoticeVoteDeleteDialog({
   return (
     <Dialog
       cancelLabel="취소"
-      color="brand"
+      color="error"
       confirmLabel="삭제하기"
       description="지금까지 참여한 결과도 함께 사라져요"
       onConfirm={onConfirm}

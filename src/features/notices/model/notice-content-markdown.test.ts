@@ -47,12 +47,12 @@ describe("applyNoticeContentMarkdownFormat", () => {
     expect(result.selectionEnd).toBe(4)
   })
 
-  it("inserts placeholder when nothing is selected", () => {
+  it("wraps empty markers when nothing is selected", () => {
     const result = applyNoticeContentMarkdownFormat("abc", 1, 1, "italic")
 
-    expect(result.value).toBe("a*기울임*bc")
+    expect(result.value).toBe("a**bc")
     expect(result.selectionStart).toBe(2)
-    expect(result.selectionEnd).toBe(5)
+    expect(result.selectionEnd).toBe(2)
   })
 
   it("prefixes lines with list markers", () => {
@@ -60,6 +60,25 @@ describe("applyNoticeContentMarkdownFormat", () => {
     const result = applyNoticeContentMarkdownFormat(text, 0, 11, "list")
 
     expect(result.value).toBe("- first\n- second")
+    expect(result.selectionStart).toBe(result.selectionEnd)
+  })
+
+  it("collapses selection after list format at caret", () => {
+    const text = "hello"
+    const result = applyNoticeContentMarkdownFormat(text, 5, 5, "list")
+
+    expect(result.value).toBe("- hello")
+    expect(result.selectionStart).toBe(7)
+    expect(result.selectionEnd).toBe(7)
+  })
+
+  it("collapses selection after blockquote format at caret", () => {
+    const text = "quote"
+    const result = applyNoticeContentMarkdownFormat(text, 0, 0, "blockquote")
+
+    expect(result.value).toBe("> quote")
+    expect(result.selectionStart).toBe(2)
+    expect(result.selectionEnd).toBe(2)
   })
 
   it("prefixes lines with dash list marker", () => {
@@ -83,6 +102,16 @@ describe("applyNoticeContentTextStyle", () => {
     const result = applyNoticeContentTextStyle(text, 0, text.length, "heading2")
 
     expect(result.value).toBe("## line one\n## line two")
+    expect(result.selectionStart).toBe(result.selectionEnd)
+  })
+
+  it("collapses selection after heading style at caret", () => {
+    const text = "title"
+    const result = applyNoticeContentTextStyle(text, 0, 0, "heading1")
+
+    expect(result.value).toBe("# title")
+    expect(result.selectionStart).toBe(2)
+    expect(result.selectionEnd).toBe(2)
   })
 
   it("removes heading prefixes for body style", () => {
@@ -144,5 +173,15 @@ describe("applyNoticeContentHighlightColor", () => {
     expect(result.value).toBe(
       'a<mark color="0.686,0.322,0.871,0.350">bc</mark>',
     )
+  })
+
+  it("inserts empty highlight markup when nothing is selected", () => {
+    const result = applyNoticeContentHighlightColor("abc", 1, 1, "purple")
+
+    expect(result.value).toBe(
+      'a<mark color="0.686,0.322,0.871,0.350"></mark>bc',
+    )
+    expect(result.selectionStart).toBe(result.selectionEnd)
+    expect(result.selectionStart).toBe(result.value.indexOf("</mark>"))
   })
 })

@@ -265,7 +265,6 @@ export function mapNoticeDetailResponse(
   const sortedLinks = [...detail.links].sort(
     (left, right) => left.displayOrder - right.displayOrder,
   )
-  const firstLink = sortedLinks[0]
 
   return {
     ...summary,
@@ -280,13 +279,11 @@ export function mapNoticeDetailResponse(
       id: String(image.id),
       src: image.url,
     })),
-    link: firstLink
-      ? {
-          id: String(firstLink.id),
-          title: linkTitleFromUrl(firstLink.url),
-          url: firstLink.url,
-        }
-      : undefined,
+    links: sortedLinks.map((link) => ({
+      id: String(link.id),
+      title: linkTitleFromUrl(link.url),
+      url: link.url,
+    })),
     poll: detail.vote ? mapNoticeVoteInfoToPoll(detail.vote) : undefined,
     targetDisplay: formatTargetDisplay(detail.targetInfo, context),
     hasBeenUpdated: isNoticeUpdatedAfterCreate(

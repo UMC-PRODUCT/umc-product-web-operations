@@ -61,9 +61,6 @@ const LEGACY_HIGHLIGHT_DATA_HL_PATTERN =
 const HIGHLIGHT_MARK_COLOR_PATTERN =
   /<mark\s+color="([^"]*)">([\s\S]*?)<\/mark>/g
 
-const ANY_HIGHLIGHT_MARK_PATTERN =
-  /<mark(?:\s+color="[^"]*"|\s+data-hl="(?:purple|pink|orange|mint|blue)")>([\s\S]*?)<\/mark>/g
-
 export function formatNoticeContentHighlightMarkOpen(
   color: Exclude<NoticeContentHighlightColor, "none">,
 ): string {
@@ -251,7 +248,6 @@ function wrapSelection(
   selectionEnd: number,
   before: string,
   after: string,
-  placeholder: string,
 ): NoticeContentMarkdownEditResult {
   const selected = value.slice(selectionStart, selectionEnd)
   const { core, leading, trailing } = splitSelectionEdgeWhitespace(selected)
@@ -264,7 +260,7 @@ function wrapSelection(
     }
   }
 
-  const inner = core.length > 0 ? core : placeholder
+  const inner = core
   const wrapped = before + inner + after
   const nextValue =
     value.slice(0, selectionStart) +
@@ -274,6 +270,14 @@ function wrapSelection(
     value.slice(selectionEnd)
   const nextStart = selectionStart + leading.length + before.length
   const nextEnd = nextStart + inner.length
+
+  if (inner.length === 0) {
+    return {
+      selectionEnd: nextStart,
+      selectionStart: nextStart,
+      value: nextValue,
+    }
+  }
 
   return {
     selectionEnd: nextEnd,
@@ -299,6 +303,7 @@ function transformBlockLines(
   selectionStart: number,
   selectionEnd: number,
   transformLine: (line: string) => string,
+  options?: { collapseSelection?: boolean },
 ): NoticeContentMarkdownEditResult {
   const { blockEnd, blockStart } = getBlockRange(
     value,
@@ -312,6 +317,15 @@ function transformBlockLines(
   const nextValue =
     value.slice(0, blockStart) + nextBlock + value.slice(blockEnd)
   const delta = nextBlock.length - block.length
+
+  if (options?.collapseSelection) {
+    const caret = selectionEnd + delta
+    return {
+      selectionEnd: caret,
+      selectionStart: caret,
+      value: nextValue,
+    }
+  }
 
   return {
     selectionEnd: selectionEnd + delta,
@@ -344,10 +358,16 @@ function applyLinePrefixFormat(
   selectionEnd: number,
   prefix: string,
 ): NoticeContentMarkdownEditResult {
-  return transformBlockLines(value, selectionStart, selectionEnd, (line) => {
-    const stripped = stripBlockLinePrefixes(line)
-    return stripped.startsWith(prefix) ? stripped : `${prefix}${stripped}`
-  })
+  return transformBlockLines(
+    value,
+    selectionStart,
+    selectionEnd,
+    (line) => {
+      const stripped = stripBlockLinePrefixes(line)
+      return stripped.startsWith(prefix) ? stripped : `${prefix}${stripped}`
+    },
+    { collapseSelection: true },
+  )
 }
 
 function applyNumberedListFormat(
@@ -356,12 +376,18 @@ function applyNumberedListFormat(
   selectionEnd: number,
 ): NoticeContentMarkdownEditResult {
   let itemNumber = 1
-  return transformBlockLines(value, selectionStart, selectionEnd, (line) => {
-    const stripped = stripBlockLinePrefixes(line)
-    const next = `${itemNumber}. ${stripped}`
-    itemNumber += 1
-    return next
-  })
+  return transformBlockLines(
+    value,
+    selectionStart,
+    selectionEnd,
+    (line) => {
+      const stripped = stripBlockLinePrefixes(line)
+      const next = `${itemNumber}. ${stripped}`
+      itemNumber += 1
+      return next
+    },
+    { collapseSelection: true },
+  )
 }
 
 function applyTextStyleToBlock(
@@ -370,15 +396,21 @@ function applyTextStyleToBlock(
   selectionEnd: number,
   style: NoticeContentTextStyle,
 ): NoticeContentMarkdownEditResult {
-  return transformBlockLines(value, selectionStart, selectionEnd, (line) => {
-    const content = line.replace(HEADING_PREFIX_PATTERN, "")
+  return transformBlockLines(
+    value,
+    selectionStart,
+    selectionEnd,
+    (line) => {
+      const content = line.replace(HEADING_PREFIX_PATTERN, "")
 
-    if (style === "body") {
-      return content
-    }
+      if (style === "body") {
+        return content
+      }
 
-    return `${TEXT_STYLE_PREFIX[style]}${content}`
-  })
+      return `${TEXT_STYLE_PREFIX[style]}${content}`
+    },
+    { collapseSelection: style !== "body" },
+  )
 }
 
 function applyHighlight(
@@ -404,14 +436,10 @@ function applyHighlight(
     }
   }
 
-  const inner =
-    selected.length > 0
-      ? selected.replace(ANY_HIGHLIGHT_MARK_PATTERN, "$1")
-      : "하이라이트"
   const before = formatNoticeContentHighlightMarkOpen(color)
   const after = "</mark>"
 
-  return wrapSelection(value, start, end, before, after, inner)
+  return wrapSelection(value, start, end, before, after)
 }
 
 export function applyNoticeContentMarkdownFormat(
@@ -432,8 +460,8 @@ export function applyNoticeContentMarkdownFormat(
     return applyLinePrefixFormat(value, start, end, before)
   }
 
-  const { after, before, placeholder } = WRAP_FORMATS[format]
-  return wrapSelection(value, start, end, before, after, placeholder)
+  const { after, before } = WRAP_FORMATS[format]
+  return wrapSelection(value, start, end, before, after)
 }
 
 export function applyNoticeContentTextStyle(

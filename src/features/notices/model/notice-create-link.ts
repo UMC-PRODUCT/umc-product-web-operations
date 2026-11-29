@@ -1,3 +1,5 @@
+export const NOTICE_CREATE_LINK_MAX = 5
+
 export {
   getLinkDraftValidation as getNoticeCreateLinkDraftValidation,
   isLinkDraftUrl as isNoticeCreateLinkUrl,

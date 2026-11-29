@@ -9,7 +9,10 @@ import {
   NOTICE_CREATE_TITLE_MAX_LENGTH,
   type NoticeCreateFormState,
 } from "../../model/notice-create-form"
-import { getNoticeCreateLinkDraftValidation } from "../../model/notice-create-link"
+import {
+  getNoticeCreateLinkDraftValidation,
+  NOTICE_CREATE_LINK_MAX,
+} from "../../model/notice-create-link"
 import { NOTICE_CREATE_LENGTH_COUNTER_CLASS } from "../constants"
 import { NoticeCreateBodyField } from "./notice-create-body-field"
 import { NoticeCreateFormRow } from "./notice-create-form-row"
@@ -87,7 +90,6 @@ export function NoticeCreateContentSection({
     mode === "edit" ? (attachedVotePoll ?? createVotePoll) : createVotePoll
   const voteAttachSectionMode =
     mode === "edit" && attachedVotePoll != null ? "edit" : "create"
-  const isEditMode = mode === "edit"
   const titleInvalid = showRequiredFieldErrors && !form.title.trim()
   const titleLength = form.title.length
   const titleAtMax = titleLength >= NOTICE_CREATE_TITLE_MAX_LENGTH
@@ -98,11 +100,13 @@ export function NoticeCreateContentSection({
     [form.linkDraft],
   )
 
+  const canAddMoreLinks = form.links.length < NOTICE_CREATE_LINK_MAX
+
   const appendLink = () => {
     const { canAdd, normalizedUrl } = getNoticeCreateLinkDraftValidation(
       form.linkDraft,
     )
-    if (!canAdd || !normalizedUrl) {
+    if (!canAdd || !normalizedUrl || !canAddMoreLinks) {
       return
     }
     onChange({
@@ -191,45 +195,46 @@ export function NoticeCreateContentSection({
                 })
               }}
               onUploadReject={onImageUploadReject}
-              showEmptyPlaceholders={!isEditMode}
             />
           </NoticeCreateFormRow>
 
           <NoticeCreateFormRow label="링크">
             <div className="flex max-w-[710px] flex-col gap-(--umc-spacing-gap-8)">
-              <TextFieldBox
-                className={NOTICE_CREATE_LINK_FIELD_CLASS}
-                clearable={false}
-                errorMessage={linkDraftValidation.errorMessage}
-                invalid={Boolean(linkDraftValidation.errorMessage)}
-                onChange={(event) => {
-                  onChange({ linkDraft: event.target.value })
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    appendLink()
+              {canAddMoreLinks ? (
+                <TextFieldBox
+                  className={NOTICE_CREATE_LINK_FIELD_CLASS}
+                  clearable={false}
+                  errorMessage={linkDraftValidation.errorMessage}
+                  invalid={Boolean(linkDraftValidation.errorMessage)}
+                  onChange={(event) => {
+                    onChange({ linkDraft: event.target.value })
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      appendLink()
+                    }
+                  }}
+                  placeholder={"연결할 링크(URL)를 입력해 주세요"}
+                  size="lg"
+                  unit={
+                    <NoticeCreateLinkFieldUnit>
+                      <Button
+                        color="white"
+                        disabled={!linkDraftValidation.canAdd}
+                        leadingIcon={<AddIcon aria-hidden size={14} />}
+                        onClick={appendLink}
+                        size="xs"
+                        type="button"
+                        variant="fill"
+                      >
+                        링크 추가
+                      </Button>
+                    </NoticeCreateLinkFieldUnit>
                   }
-                }}
-                placeholder="연결할 링크(URL)를 입력해 주세요"
-                size="lg"
-                unit={
-                  <NoticeCreateLinkFieldUnit>
-                    <Button
-                      color="white"
-                      disabled={!linkDraftValidation.canAdd}
-                      leadingIcon={<AddIcon aria-hidden size={14} />}
-                      onClick={appendLink}
-                      size="xs"
-                      type="button"
-                      variant="fill"
-                    >
-                      링크 추가
-                    </Button>
-                  </NoticeCreateLinkFieldUnit>
-                }
-                value={form.linkDraft}
-              />
+                  value={form.linkDraft}
+                />
+              ) : null}
               {form.links.map((link, index) => (
                 <TextFieldBox
                   className={NOTICE_CREATE_LINK_FIELD_CLASS}

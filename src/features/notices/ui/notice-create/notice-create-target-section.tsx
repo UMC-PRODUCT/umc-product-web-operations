@@ -1,6 +1,8 @@
 import { PersonIcon } from "@umc-product/icons"
-import { Checkbox, OptionButtonGroup, Select, Tag } from "@umc-product/react"
+import { Checkbox, Field, OptionButtonGroup, Select } from "@umc-product/react"
 import { useMemo } from "react"
+
+import { cn } from "@/shared/lib/cn"
 
 import {
   canNoticeCreateShowChallengerChapterOrg,
@@ -37,6 +39,21 @@ const NOTICE_CREATE_ORG_MODE_OPTIONS: {
   { value: "chapter", label: "지부" },
   { value: "school", label: "학교" },
 ]
+
+const NOTICE_CREATE_TARGET_FIELD_ROW_CLASS = cn(
+  "flex flex-row items-center gap-(--umc-spacing-gap-20)",
+  "[&_.umc-field__label]:text-body-1-regular [&_.umc-field__label]:text-neutral-strong-800",
+  "[&_.umc-field__label]:mb-0",
+  "[&_.umc-field__label]:justify-start",
+  "[&_.umc-field__label]:px-0",
+  "[&_.umc-field__label]:w-[40px] [&_.umc-field__label]:shrink-0",
+)
+
+const NOTICE_CREATE_TARGET_PART_FIELD_ROW_CLASS = cn(
+  NOTICE_CREATE_TARGET_FIELD_ROW_CLASS,
+  "items-start",
+  "[&_.umc-field__label]:pt-1",
+)
 
 export type NoticeCreateOrganizationOptions = {
   chapters: { id: number; name: string }[]
@@ -254,202 +271,223 @@ export function NoticeCreateTargetSection({
   return (
     <NoticeCreateSection locked={lockAudienceAndTarget} title="대상">
       <div className="flex flex-col gap-(--umc-spacing-gap-24)">
-        <div className="flex items-center gap-(--umc-spacing-gap-20)">
-          <p className="text-body-1-regular text-neutral-strong-800 w-[40px] shrink-0">
-            기수
-          </p>
-          <OptionButtonGroup
-            aria-label="기수 범위"
-            onValueChange={(value) => {
-              if (targetGisuLocked) {
-                return
-              }
-
-              const gisuMode = value
-              if (gisuMode === "all") {
-                onChange({
-                  chapterId: null,
-                  gisuMode,
-                  orgMode: "umc",
-                  parts: [],
-                  schoolId: null,
-                })
-                return
-              }
-              onChange({
-                gisuMode,
-                ...(gisuMode === "specific" && form.gisuMode === "all"
-                  ? { targetGisuId: null }
-                  : {}),
-              })
-            }}
-            options={gisuModeOptions}
-            size="sm"
-            type="single"
-            value={effectiveGisuMode}
-            variant="weak"
-          />
-          {effectiveGisuMode === "specific" ? (
-            <div
-              className={
-                targetGisuLocked
-                  ? "pointer-events-none w-auto shrink-0"
-                  : "w-auto shrink-0"
-              }
-            >
-              <Select
-                aria-label="대상 기수"
-                className="w-auto shrink-0"
-                disabled={isOrganizationLoading}
-                onValueChange={(value) => {
-                  if (!value) {
-                    onChange({ targetGisuId: null, parts: [] })
-                    return
-                  }
-
-                  const targetGisuId = Number(value)
-                  const patch: Partial<NoticeCreateFormState> = {
-                    targetGisuId,
-                  }
-                  if (
-                    form.challengerEnabled &&
-                    sessionGisuId != null &&
-                    targetGisuId != null &&
-                    targetGisuId !== sessionGisuId
-                  ) {
-                    patch.parts = []
-                  }
-                  onChange(patch)
-                }}
-                options={gisuSelectOptions}
-                placeholder="기수"
-                size="md"
-                value={
-                  effectiveTargetGisuId != null
-                    ? String(effectiveTargetGisuId)
-                    : targetGisuLocked
-                      ? undefined
-                      : ""
-                }
-                variant="filter"
-              />
-            </div>
-          ) : null}
-        </div>
-
-        {centralLeadStaffOrgRowHidden ? null : (
-          <div className="flex items-center gap-(--umc-spacing-gap-20)">
-            <p className="text-body-1-regular text-neutral-strong-800 w-[40px] shrink-0">
-              조직
-            </p>
+        <Field
+          className={NOTICE_CREATE_TARGET_FIELD_ROW_CLASS}
+          label="기수"
+          nativeLabel={false}
+          required
+        >
+          <div className="flex flex-wrap items-center gap-(--umc-spacing-gap-20)">
             <OptionButtonGroup
-              aria-label="조직 범위"
+              aria-label="기수 범위"
               onValueChange={(value) => {
-                if (chapterPresidentChallengerActive || schoolOrgLocked) {
+                if (targetGisuLocked) {
                   return
                 }
 
+                const gisuMode = value
+                if (gisuMode === "all") {
+                  onChange({
+                    chapterId: null,
+                    gisuMode,
+                    orgMode: "umc",
+                    parts: [],
+                    schoolId: null,
+                  })
+                  return
+                }
                 onChange({
-                  orgMode: value,
-                  chapterId: null,
-                  schoolId: null,
+                  gisuMode,
+                  ...(gisuMode === "specific" && form.gisuMode === "all"
+                    ? { targetGisuId: null }
+                    : {}),
                 })
               }}
-              options={orgModeOptions}
+              options={gisuModeOptions}
               size="sm"
               type="single"
-              value={form.orgMode}
+              value={effectiveGisuMode}
               variant="weak"
             />
-            {form.orgMode === "chapter" && showChallengerChapterOrg ? (
-              <Select
-                aria-label="지부"
-                className="w-auto shrink-0"
-                disabled={
-                  isOrganizationLoading || chapterPresidentChallengerActive
+            {effectiveGisuMode === "specific" ? (
+              <div
+                className={
+                  targetGisuLocked
+                    ? "pointer-events-none w-auto shrink-0"
+                    : "w-auto shrink-0"
                 }
-                onValueChange={(value) => {
-                  if (chapterPresidentChallengerActive) {
-                    return
-                  }
+              >
+                <Select
+                  aria-label="대상 기수"
+                  className="w-auto shrink-0"
+                  disabled={isOrganizationLoading}
+                  onValueChange={(value) => {
+                    if (!value) {
+                      onChange({ targetGisuId: null, parts: [] })
+                      return
+                    }
 
-                  if (!value) {
-                    onChange({
-                      chapterId: null,
-                      orgMode: "chapter",
-                      schoolId: null,
-                    })
+                    const targetGisuId = Number(value)
+                    const patch: Partial<NoticeCreateFormState> = {
+                      targetGisuId,
+                    }
+                    if (
+                      form.challengerEnabled &&
+                      sessionGisuId != null &&
+                      targetGisuId != null &&
+                      targetGisuId !== sessionGisuId
+                    ) {
+                      patch.parts = []
+                    }
+                    onChange(patch)
+                  }}
+                  options={gisuSelectOptions}
+                  placeholder="기수"
+                  size="md"
+                  value={
+                    effectiveTargetGisuId != null
+                      ? String(effectiveTargetGisuId)
+                      : targetGisuLocked
+                        ? undefined
+                        : ""
+                  }
+                  variant="filter"
+                />
+              </div>
+            ) : null}
+          </div>
+        </Field>
+
+        {centralLeadStaffOrgRowHidden ? null : (
+          <Field
+            className={NOTICE_CREATE_TARGET_FIELD_ROW_CLASS}
+            label="조직"
+            nativeLabel={false}
+            required
+          >
+            <div className="flex flex-wrap items-center gap-(--umc-spacing-gap-20)">
+              <OptionButtonGroup
+                aria-label="조직 범위"
+                onValueChange={(value) => {
+                  if (chapterPresidentChallengerActive || schoolOrgLocked) {
                     return
                   }
 
                   onChange({
-                    chapterId: Number(value),
-                    orgMode: "chapter",
+                    orgMode: value,
+                    chapterId: null,
                     schoolId: null,
                   })
                 }}
-                options={chapterSelectOptions}
-                placeholder="지부"
-                size="md"
-                value={
-                  form.chapterId != null
-                    ? String(form.chapterId)
-                    : chapterPresidentChallengerActive
-                      ? undefined
-                      : ""
-                }
-                variant="filter"
+                options={orgModeOptions}
+                size="sm"
+                type="single"
+                value={form.orgMode}
+                variant="weak"
               />
-            ) : null}
-            {form.orgMode === "school" &&
-            (showChallengerSchoolOrg ||
-              (form.staffEnabled &&
-                canStaffNoticeUseSchoolOrg(form.staffScope))) ? (
-              <Select
-                aria-label="학교"
-                className="w-auto shrink-0"
-                disabled={isOrganizationLoading || schoolOrgLocked}
-                onValueChange={(value) => {
-                  if (schoolOrgLocked) {
-                    return
+              {form.orgMode === "chapter" && showChallengerChapterOrg ? (
+                <Select
+                  aria-label="지부"
+                  className="w-auto shrink-0"
+                  disabled={
+                    isOrganizationLoading || chapterPresidentChallengerActive
                   }
+                  onValueChange={(value) => {
+                    if (chapterPresidentChallengerActive) {
+                      return
+                    }
 
-                  if (!value) {
+                    if (!value) {
+                      onChange({
+                        chapterId: null,
+                        orgMode: "chapter",
+                        schoolId: null,
+                      })
+                      return
+                    }
+
+                    onChange({
+                      chapterId: Number(value),
+                      orgMode: "chapter",
+                      schoolId: null,
+                    })
+                  }}
+                  options={chapterSelectOptions}
+                  placeholder="지부"
+                  size="md"
+                  value={
+                    form.chapterId != null
+                      ? String(form.chapterId)
+                      : chapterPresidentChallengerActive
+                        ? undefined
+                        : ""
+                  }
+                  variant="filter"
+                />
+              ) : null}
+              {form.orgMode === "school" &&
+              (showChallengerSchoolOrg ||
+                (form.staffEnabled &&
+                  canStaffNoticeUseSchoolOrg(form.staffScope))) ? (
+                <Select
+                  aria-label="학교"
+                  className="w-auto shrink-0"
+                  disabled={isOrganizationLoading || schoolOrgLocked}
+                  onValueChange={(value) => {
+                    if (schoolOrgLocked) {
+                      return
+                    }
+
+                    if (!value) {
+                      onChange({
+                        chapterId: null,
+                        orgMode: "school",
+                        schoolId: null,
+                      })
+                      return
+                    }
+
                     onChange({
                       chapterId: null,
                       orgMode: "school",
-                      schoolId: null,
+                      schoolId: Number(value),
                     })
-                    return
+                  }}
+                  options={schoolSelectOptions}
+                  placeholder="학교"
+                  size="md"
+                  value={
+                    form.schoolId != null
+                      ? String(form.schoolId)
+                      : schoolOrgLocked
+                        ? undefined
+                        : ""
                   }
-
-                  onChange({
-                    chapterId: null,
-                    orgMode: "school",
-                    schoolId: Number(value),
-                  })
-                }}
-                options={schoolSelectOptions}
-                placeholder="학교"
-                size="md"
-                value={
-                  form.schoolId != null
-                    ? String(form.schoolId)
-                    : schoolOrgLocked
-                      ? undefined
-                      : ""
-                }
-                variant="filter"
-              />
-            ) : null}
-          </div>
+                  variant="filter"
+                />
+              ) : null}
+            </div>
+          </Field>
         )}
 
         {showPartSelection ? (
-          <div className="flex flex-wrap items-start gap-(--umc-spacing-gap-20)">
-            <p className="text-body-1-regular text-neutral-strong-800 w-[40px] shrink-0 pt-1">
-              파트
-            </p>
+          <Field
+            className={NOTICE_CREATE_TARGET_PART_FIELD_ROW_CLASS}
+            label={
+              schoolStaffPartsRequired ? (
+                "파트"
+              ) : (
+                <>
+                  파트
+                  <span aria-hidden className="umc-field__required invisible">
+                    *
+                  </span>
+                </>
+              )
+            }
+            nativeLabel={false}
+            required={schoolStaffPartsRequired}
+          >
             <div className="flex flex-wrap items-center gap-x-(--umc-spacing-gap-20) gap-y-(--umc-spacing-gap-12)">
               {partOptions.map((part) => (
                 <Checkbox
@@ -465,17 +503,8 @@ export function NoticeCreateTargetSection({
                   {part.label}
                 </Checkbox>
               ))}
-              {schoolStaffPartsRequired ? (
-                <Tag color="error" size="sm" variant="weak">
-                  필수
-                </Tag>
-              ) : (
-                <Tag color="neutral" size="sm" variant="weak">
-                  선택
-                </Tag>
-              )}
             </div>
-          </div>
+          </Field>
         ) : null}
 
         <div className="bg-background-neutral-medium border-neutral-medium-300 flex w-full items-center gap-(--umc-spacing-gap-20) rounded-(--umc-radius-6) border-[0.7px] px-(--umc-spacing-padding-16) py-(--umc-spacing-padding-8)">
