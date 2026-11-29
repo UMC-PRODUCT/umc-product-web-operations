@@ -10,6 +10,7 @@ import type { NoticeCreateFormState } from "./notice-create-form"
 
 type SummaryLabels = {
   chapterPresidentChallengerActive?: boolean
+  centralHqChallengerExpanded?: boolean
   gisuLabel: string | null
   chapterName: string | null
   schoolName: string | null
@@ -67,7 +68,9 @@ export function buildNoticeCreateSummary(
 
   if (
     form.parts.length > 0 &&
-    canNoticeCreateUsePartSelection(form, labels.sessionGisuId)
+    canNoticeCreateUsePartSelection(form, labels.sessionGisuId, {
+      centralHqChallengerExpanded: labels.centralHqChallengerExpanded,
+    })
   ) {
     targetParts.push(
       form.parts.map((part) => NOTICE_PART_LABELS[part]).join(", "),

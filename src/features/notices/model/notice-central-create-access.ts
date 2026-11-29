@@ -65,6 +65,50 @@ export function isNoticeCentralAdminStaffChipRestricted(
   return session.roleTypes.some((role) => CENTRAL_HQ_ADMIN_ROLES.has(role))
 }
 
+/** 중앙 운영국원 (총괄·부총괄 제외) */
+export function isNoticeCentralOperatingTeamMember(
+  session: Pick<
+    NoticeAdminAccessContext,
+    "isSuperAdmin" | "scope" | "roleTypes"
+  >,
+): boolean {
+  if (isNoticeSuperAdminContext(session)) {
+    return false
+  }
+
+  if (session.scope !== "CENTRAL") {
+    return false
+  }
+
+  if (isNoticeCentralLeadStaffChipRestricted(session)) {
+    return false
+  }
+
+  return session.roleTypes.includes("CENTRAL_OPERATING_TEAM_MEMBER")
+}
+
+/** 중앙 교육국원 (총괄·부총괄 제외) */
+export function isNoticeCentralEducationTeamMember(
+  session: Pick<
+    NoticeAdminAccessContext,
+    "isSuperAdmin" | "scope" | "roleTypes"
+  >,
+): boolean {
+  if (isNoticeSuperAdminContext(session)) {
+    return false
+  }
+
+  if (session.scope !== "CENTRAL") {
+    return false
+  }
+
+  if (isNoticeCentralLeadStaffChipRestricted(session)) {
+    return false
+  }
+
+  return session.roleTypes.includes("CENTRAL_EDUCATION_TEAM_MEMBER")
+}
+
 const HQ_LEAD_ACTIVE_GISU_STAFF_SCOPES = new Set<NoticeCreateStaffScope>([
   "ALL_STAFF",
   "CENTRAL_MEMBER",
@@ -122,45 +166,43 @@ export function isNoticeCentralLeadStaffGisuLocked(
   )
 }
 
-/** HQ_LEAD·HQ_ADMIN + 챌린저 공지: 활성 기수 고정 */
-export function isNoticeCentralHqChallengerGisuLocked(
+/** 총괄·부총괄·중앙 운영국원 챌린저 — 전국·지부·학교·파트(선택) */
+export function isNoticeCentralHqChallengerTargetExpanded(
   centralLeadStaffChipRestricted: boolean,
-  centralAdminStaffChipRestricted: boolean,
+  centralOperatingTeamMember: boolean,
+): boolean {
+  return centralLeadStaffChipRestricted || centralOperatingTeamMember
+}
+
+/** 중앙 교육국원 챌린저 — 특정 기수·전국만, 모든 기수 불가 */
+export function isNoticeCentralEducationTeamChallengerLimited(
+  centralEducationTeamMember: boolean,
   form: Pick<NoticeCreateFormState, "challengerEnabled" | "staffEnabled">,
 ): boolean {
   return (
-    (centralLeadStaffChipRestricted || centralAdminStaffChipRestricted) &&
-    form.challengerEnabled &&
-    !form.staffEnabled
+    centralEducationTeamMember && form.challengerEnabled && !form.staffEnabled
   )
 }
 
+/** @deprecated 챌린저 공지는 활성 기수 고정 없음 (전체/특정 기수 선택) */
+export function isNoticeCentralHqChallengerGisuLocked(
+  _centralLeadStaffChipRestricted: boolean,
+  _centralAdminStaffChipRestricted: boolean,
+  _form: Pick<NoticeCreateFormState, "challengerEnabled" | "staffEnabled">,
+): boolean {
+  return false
+}
+
+/** @deprecated 챌린저 대상 기수 자동 보정 없음 */
 export function applyNoticeCentralHqChallengerGisuTarget(
-  form: NoticeCreateFormState,
-  sessionGisuId: number,
-  options: {
+  _form: NoticeCreateFormState,
+  _sessionGisuId: number,
+  _options: {
     centralAdminStaffChipRestricted: boolean
     centralLeadStaffChipRestricted: boolean
   },
 ): Partial<NoticeCreateFormState> {
-  if (
-    !isNoticeCentralHqChallengerGisuLocked(
-      options.centralLeadStaffChipRestricted,
-      options.centralAdminStaffChipRestricted,
-      form,
-    )
-  ) {
-    return {}
-  }
-
-  const patch: Partial<NoticeCreateFormState> = {}
-
-  if (form.gisuMode !== "specific" || form.targetGisuId !== sessionGisuId) {
-    patch.gisuMode = "specific"
-    patch.targetGisuId = sessionGisuId
-  }
-
-  return patch
+  return {}
 }
 
 /** HQ_LEAD + 중앙 운영진 칩: 조직 행 숨김 */

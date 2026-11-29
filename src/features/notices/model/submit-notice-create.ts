@@ -23,6 +23,10 @@ import {
   isNoticeNetworkError,
 } from "./notice-api-error"
 import {
+  isNoticeCentralEducationTeamChallengerLimited,
+  isNoticeCentralEducationTeamMember,
+} from "./notice-central-create-access"
+import {
   NOTICE_CREATE_CONTENT_MAX_LENGTH,
   NOTICE_CREATE_TITLE_MAX_LENGTH,
   type NoticeCreateFormState,
@@ -70,6 +74,7 @@ export type SubmitNoticeCreateOutcome =
 export function validateNoticeCreateForm(
   form: NoticeCreateFormState,
   options?: {
+    centralEducationTeamMember?: boolean
     schoolStaffPartsRequired?: boolean
   },
 ): string | null {
@@ -100,6 +105,26 @@ export function validateNoticeCreateForm(
     form.orgMode !== "umc"
   ) {
     return "전체 기수로 챌린저 공지를 보낼 때는 UMC 전체 대상만 가능해요. 지부·학교 대상은 특정 기수를 선택해 주세요"
+  }
+  if (
+    options?.centralEducationTeamMember &&
+    isNoticeCentralEducationTeamChallengerLimited(
+      options.centralEducationTeamMember,
+      form,
+    ) &&
+    form.gisuMode === "all"
+  ) {
+    return "중앙 교육국원은 모든 기수 대상 챌린저 공지를 작성할 수 없어요"
+  }
+  if (
+    options?.centralEducationTeamMember &&
+    isNoticeCentralEducationTeamChallengerLimited(
+      options.centralEducationTeamMember,
+      form,
+    ) &&
+    form.orgMode !== "umc"
+  ) {
+    return "중앙 교육국원은 챌린저 공지를 전국(UMC) 대상으로만 작성할 수 있어요"
   }
   const staffValidationMessage = validateStaffNoticeCreateForm(form)
   if (staffValidationMessage) {
@@ -175,6 +200,10 @@ export async function submitNoticeCreate(input: {
   progress?: SubmitNoticeCreateProgress
 }): Promise<SubmitNoticeCreateOutcome> {
   const validationMessage = validateNoticeCreateForm(input.form, {
+    centralEducationTeamMember:
+      input.adminSession != null &&
+      !isNoticeSuperAdminContext(input.adminSession) &&
+      isNoticeCentralEducationTeamMember(input.adminSession),
     schoolStaffPartsRequired:
       input.adminSession != null &&
       !isNoticeSuperAdminContext(input.adminSession) &&

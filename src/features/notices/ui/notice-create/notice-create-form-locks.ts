@@ -1,5 +1,5 @@
 import {
-  isNoticeCentralHqChallengerGisuLocked,
+  isNoticeCentralEducationTeamChallengerLimited,
   isNoticeCentralHqStaffGisuLocked,
   isNoticeCentralLeadStaffOrgRowHidden,
 } from "../../model/notice-central-create-access"
@@ -43,6 +43,10 @@ export type NoticeCreateFormLocks = {
   centralAdminStaffChipRestricted: boolean
   /** HQ_LEAD: 학교 운영진 칩 비활성 */
   centralLeadStaffChipRestricted: boolean
+  /** 중앙 운영국원 — 챌린저 지부·학교·전체 기수 확대 */
+  centralOperatingTeamMember: boolean
+  /** 중앙 교육국원 + 챌린저만 — 특정 기수·전국, 모든 기수 불가 */
+  centralEducationTeamChallengerLimited: boolean
   /** HQ_LEAD + 운영진 칩: 조직 행 숨김 */
   centralLeadStaffOrgRowHidden: boolean
   /** 슈퍼어드민: 기수·조직 잠금 없음 */
@@ -51,6 +55,8 @@ export type NoticeCreateFormLocks = {
 
 export function resolveNoticeCreateFormLocks(input: {
   centralAdminStaffChipRestricted: boolean
+  centralEducationTeamMember: boolean
+  centralOperatingTeamMember: boolean
   centralUnrestrictedCreate: boolean
   centralLeadStaffChipRestricted: boolean
   chapterPresidentChallengerOnly: boolean
@@ -70,6 +76,8 @@ export function resolveNoticeCreateFormLocks(input: {
   if (input.noticeCreateSuperAdmin) {
     return {
       centralAdminStaffChipRestricted: false,
+      centralEducationTeamChallengerLimited: false,
+      centralOperatingTeamMember: false,
       centralLeadStaffChipRestricted: false,
       centralLeadStaffOrgRowHidden: false,
       centralUnrestrictedCreate: input.centralUnrestrictedCreate,
@@ -98,11 +106,6 @@ export function resolveNoticeCreateFormLocks(input: {
     chapterPresidentLocked && input.form.challengerEnabled
   const schoolExecutiveStaffActive =
     schoolExecutiveLocked && input.form.staffEnabled
-  const centralHqChallengerGisuLocked = isNoticeCentralHqChallengerGisuLocked(
-    input.centralLeadStaffChipRestricted,
-    input.centralAdminStaffChipRestricted,
-    input.form,
-  )
   const centralLeadStaffGisuLocked = isNoticeCentralHqStaffGisuLocked(
     input.centralLeadStaffChipRestricted,
     input.centralAdminStaffChipRestricted,
@@ -113,8 +116,16 @@ export function resolveNoticeCreateFormLocks(input: {
     input.form,
   )
 
+  const centralEducationTeamChallengerLimited =
+    isNoticeCentralEducationTeamChallengerLimited(
+      input.centralEducationTeamMember,
+      input.form,
+    )
+
   return {
     centralAdminStaffChipRestricted: input.centralAdminStaffChipRestricted,
+    centralEducationTeamChallengerLimited,
+    centralOperatingTeamMember: input.centralOperatingTeamMember,
     centralLeadStaffOrgRowHidden,
     centralLeadStaffChipRestricted: input.centralLeadStaffChipRestricted,
     centralUnrestrictedCreate: input.centralUnrestrictedCreate,
@@ -136,7 +147,6 @@ export function resolveNoticeCreateFormLocks(input: {
       : chapterPresidentChallengerActive ||
         schoolStaffLocked ||
         schoolExecutiveLocked ||
-        centralHqChallengerGisuLocked ||
         centralLeadStaffGisuLocked,
   }
 }

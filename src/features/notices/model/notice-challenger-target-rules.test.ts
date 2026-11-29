@@ -14,13 +14,44 @@ const UMC_ONLY_LOCKS = {
 }
 
 describe("notice challenger target rules", () => {
-  it("locks org to UMC for default challenger notices", () => {
+  it("locks org to UMC for default challenger on all gisu", () => {
     expect(
       isNoticeCreateChallengerUmcOnlyOrg(
-        { ...INITIAL_NOTICE_CREATE_FORM, challengerEnabled: true },
+        {
+          ...INITIAL_NOTICE_CREATE_FORM,
+          challengerEnabled: true,
+          gisuMode: "all",
+        },
         UMC_ONLY_LOCKS,
       ),
     ).toBe(true)
+  })
+
+  it("locks org to UMC for default challenger on specific gisu", () => {
+    expect(
+      isNoticeCreateChallengerUmcOnlyOrg(
+        {
+          ...INITIAL_NOTICE_CREATE_FORM,
+          challengerEnabled: true,
+          gisuMode: "specific",
+        },
+        UMC_ONLY_LOCKS,
+      ),
+    ).toBe(true)
+  })
+
+  it("allows org pick for HQ expanded challenger on specific gisu", () => {
+    expect(
+      isNoticeCreateChallengerUmcOnlyOrg(
+        {
+          ...INITIAL_NOTICE_CREATE_FORM,
+          challengerEnabled: true,
+          gisuMode: "specific",
+        },
+        UMC_ONLY_LOCKS,
+        { unrestrictedChallengerOrg: true },
+      ),
+    ).toBe(false)
   })
 
   it("allows chapter/school UI for unrestricted challenger on specific gisu", () => {
@@ -69,6 +100,36 @@ describe("notice challenger target rules", () => {
           targetGisuId: 8,
         },
         9,
+      ),
+    ).toBe(false)
+  })
+
+  it("shows parts for HQ expanded on any specific gisu", () => {
+    expect(
+      canNoticeCreateUseChallengerPartSelection(
+        {
+          ...INITIAL_NOTICE_CREATE_FORM,
+          challengerEnabled: true,
+          gisuMode: "specific",
+          targetGisuId: 8,
+        },
+        9,
+        { centralHqChallengerExpanded: true },
+      ),
+    ).toBe(true)
+  })
+
+  it("hides parts on all gisu even for HQ expanded", () => {
+    expect(
+      canNoticeCreateUseChallengerPartSelection(
+        {
+          ...INITIAL_NOTICE_CREATE_FORM,
+          challengerEnabled: true,
+          gisuMode: "all",
+          targetGisuId: null,
+        },
+        9,
+        { centralHqChallengerExpanded: true },
       ),
     ).toBe(false)
   })

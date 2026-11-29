@@ -18,7 +18,10 @@ import {
 } from "../model/notice-admin-access-context"
 import {
   isNoticeCentralAdminStaffChipRestricted,
+  isNoticeCentralEducationTeamMember,
+  isNoticeCentralHqChallengerTargetExpanded,
   isNoticeCentralLeadStaffChipRestricted,
+  isNoticeCentralOperatingTeamMember,
   isNoticeCentralUnrestrictedCreateContext,
 } from "../model/notice-central-create-access"
 import {
@@ -210,6 +213,22 @@ export function NoticeCreatePage({
     [adminSession, noticeCreateSuperAdmin],
   )
 
+  const centralOperatingTeamMember = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralOperatingTeamMember(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  const centralEducationTeamMember = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralEducationTeamMember(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
   const chapterPresidentLockResult = useMemo(() => {
     if (noticeCreateSuperAdmin) {
       return { status: "not-applicable" as const }
@@ -314,6 +333,8 @@ export function NoticeCreatePage({
     setForm((current) =>
       normalizeNoticeCreateForm(current, {
         centralAdminStaffChipRestricted,
+        centralEducationTeamMember,
+        centralOperatingTeamMember,
         centralLeadStaffChipRestricted,
         chapterPresidentChallengerOnly,
         chapterPresidentCreateLock,
@@ -327,6 +348,8 @@ export function NoticeCreatePage({
     )
   }, [
     centralAdminStaffChipRestricted,
+    centralEducationTeamMember,
+    centralOperatingTeamMember,
     centralLeadStaffChipRestricted,
     chapterPresidentChallengerOnly,
     noticeCreateSuperAdmin,
@@ -404,11 +427,17 @@ export function NoticeCreatePage({
       chapterName,
       chapterPresidentChallengerActive:
         chapterPresidentCreateLock != null && form.challengerEnabled,
+      centralHqChallengerExpanded: isNoticeCentralHqChallengerTargetExpanded(
+        centralLeadStaffChipRestricted,
+        centralOperatingTeamMember,
+      ),
       gisuLabel,
       schoolName,
       sessionGisuId: session.gisuId,
     }
   }, [
+    centralLeadStaffChipRestricted,
+    centralOperatingTeamMember,
     chapterPresidentCreateLock,
     form.challengerEnabled,
     form.chapterId,
@@ -426,6 +455,8 @@ export function NoticeCreatePage({
   const normalizeContext = useMemo(
     () => ({
       centralAdminStaffChipRestricted,
+      centralEducationTeamMember,
+      centralOperatingTeamMember,
       centralLeadStaffChipRestricted,
       chapterPresidentChallengerOnly,
       chapterPresidentCreateLock,
@@ -438,6 +469,8 @@ export function NoticeCreatePage({
     }),
     [
       centralAdminStaffChipRestricted,
+      centralEducationTeamMember,
+      centralOperatingTeamMember,
       centralLeadStaffChipRestricted,
       chapterPresidentChallengerOnly,
       chapterPresidentCreateLock,
@@ -601,6 +634,8 @@ export function NoticeCreatePage({
       <div className="flex w-full items-start gap-(--umc-spacing-gap-24)">
         <NoticeCreateFormFields
           centralAdminStaffChipRestricted={centralAdminStaffChipRestricted}
+          centralEducationTeamMember={centralEducationTeamMember}
+          centralOperatingTeamMember={centralOperatingTeamMember}
           centralLeadStaffChipRestricted={centralLeadStaffChipRestricted}
           centralUnrestrictedCreate={centralUnrestrictedCreate}
           chapterPresidentChallengerOnly={chapterPresidentChallengerOnly}

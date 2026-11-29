@@ -4,10 +4,12 @@ import { useMemo } from "react"
 
 import { cn } from "@/shared/lib/cn"
 
+import { isNoticeCentralHqChallengerTargetExpanded } from "../../model/notice-central-create-access"
 import {
   canNoticeCreateShowChallengerChapterOrg,
   canNoticeCreateShowChallengerSchoolOrg,
   isNoticeCreateChallengerUmcOnlyOrg,
+  type NoticeCreateChallengerOrgUiOptions,
 } from "../../model/notice-challenger-target-rules"
 import {
   type NoticeCreateFormState,
@@ -91,7 +93,10 @@ export function NoticeCreateTargetSection({
   sessionGisuLabel = null,
 }: NoticeCreateTargetSectionProps) {
   const {
+    centralEducationTeamChallengerLimited,
+    centralLeadStaffChipRestricted,
     centralLeadStaffOrgRowHidden,
+    centralOperatingTeamMember,
     chapterPresidentChallengerActive,
     lockAudienceAndTarget,
     schoolExecutiveLocked,
@@ -99,6 +104,11 @@ export function NoticeCreateTargetSection({
     noticeCreateSuperAdmin,
     targetGisuLocked,
   } = locks
+
+  const centralHqChallengerExpanded = isNoticeCentralHqChallengerTargetExpanded(
+    centralLeadStaffChipRestricted,
+    centralOperatingTeamMember,
+  )
 
   const schoolOrgLocked = schoolExecutiveLocked || schoolStaffLocked
 
@@ -142,9 +152,14 @@ export function NoticeCreateTargetSection({
             !form.challengerEnabled &&
             !targetGisuLocked &&
             !noticeCreateSuperAdmin &&
+            option.value === "all") ||
+          (centralEducationTeamChallengerLimited &&
+            form.challengerEnabled &&
+            !form.staffEnabled &&
             option.value === "all"),
       })),
     [
+      centralEducationTeamChallengerLimited,
       effectiveGisuMode,
       form.challengerEnabled,
       form.staffEnabled,
@@ -189,13 +204,20 @@ export function NoticeCreateTargetSection({
     [chapterPresidentChallengerActive, schoolOrgLocked],
   )
 
-  const challengerUmcOnlyOrg =
-    !noticeCreateSuperAdmin &&
-    isNoticeCreateChallengerUmcOnlyOrg(form, challengerOrgLocks)
+  const unrestrictedChallengerOrg =
+    noticeCreateSuperAdmin || centralHqChallengerExpanded
 
   const challengerOrgUiOptions = useMemo(
-    () => ({ unrestrictedChallengerOrg: noticeCreateSuperAdmin }),
-    [noticeCreateSuperAdmin],
+    (): NoticeCreateChallengerOrgUiOptions => ({
+      unrestrictedChallengerOrg,
+    }),
+    [unrestrictedChallengerOrg],
+  )
+
+  const challengerUmcOnlyOrg = isNoticeCreateChallengerUmcOnlyOrg(
+    form,
+    challengerOrgLocks,
+    challengerOrgUiOptions,
   )
 
   const showChallengerChapterOrg = useMemo(
@@ -257,7 +279,9 @@ export function NoticeCreateTargetSection({
   ])
 
   const showPartSelection =
-    canNoticeCreateUsePartSelection(form, sessionGisuId) ||
+    canNoticeCreateUsePartSelection(form, sessionGisuId, {
+      centralHqChallengerExpanded,
+    }) ||
     (schoolStaffPartsRequired && form.challengerEnabled)
 
   const togglePart = (part: NoticeCreatePartOption["value"]) => {
@@ -333,6 +357,7 @@ export function NoticeCreateTargetSection({
                     }
                     if (
                       form.challengerEnabled &&
+                      !centralHqChallengerExpanded &&
                       sessionGisuId != null &&
                       targetGisuId != null &&
                       targetGisuId !== sessionGisuId

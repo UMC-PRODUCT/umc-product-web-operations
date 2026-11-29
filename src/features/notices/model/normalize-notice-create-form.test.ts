@@ -12,6 +12,8 @@ import {
 
 const BASE_CONTEXT: NormalizeNoticeCreateFormContext = {
   centralAdminStaffChipRestricted: false,
+  centralEducationTeamMember: false,
+  centralOperatingTeamMember: false,
   centralLeadStaffChipRestricted: false,
   chapterPresidentChallengerOnly: false,
   chapterPresidentCreateLock: null,
@@ -58,6 +60,27 @@ describe("normalizeNoticeCreateForm", () => {
     )
 
     expect(result.targetGisuId).toBeNull()
+  })
+
+  it("중앙 교육국원 챌린저는 모든 기수를 막고 전국(UMC)만 허용한다", () => {
+    const result = normalizeNoticeCreateForm(
+      createForm({
+        challengerEnabled: true,
+        staffEnabled: false,
+        gisuMode: "all",
+        targetGisuId: null,
+        orgMode: "chapter",
+        chapterId: 1,
+      }),
+      { ...BASE_CONTEXT, centralEducationTeamMember: true },
+    )
+
+    expect(result).toMatchObject({
+      gisuMode: "specific",
+      targetGisuId: 9,
+      orgMode: "umc",
+      chapterId: null,
+    })
   })
 
   it("지부장은 챌린저 공지만 작성하도록 강제한다", () => {
@@ -129,13 +152,34 @@ describe("normalizeNoticeCreateForm", () => {
     })
   })
 
-  it("HQ_LEAD 챌린저는 활성 기수로 대상을 맞춘다", () => {
+  it("HQ_LEAD 챌린저는 전체 기수 선택을 유지한다", () => {
     const result = normalizeNoticeCreateForm(
       createForm({
         challengerEnabled: true,
         staffEnabled: false,
         gisuMode: "all",
         targetGisuId: null,
+        orgMode: "umc",
+      }),
+      { ...BASE_CONTEXT, centralLeadStaffChipRestricted: true },
+    )
+
+    expect(result).toMatchObject({
+      gisuMode: "all",
+      targetGisuId: null,
+      orgMode: "umc",
+    })
+  })
+
+  it("HQ_LEAD 특정 기수 챌린저는 지부·학교 조직을 유지한다", () => {
+    const result = normalizeNoticeCreateForm(
+      createForm({
+        challengerEnabled: true,
+        staffEnabled: false,
+        gisuMode: "specific",
+        targetGisuId: 9,
+        orgMode: "chapter",
+        chapterId: 3,
       }),
       { ...BASE_CONTEXT, centralLeadStaffChipRestricted: true },
     )
@@ -143,7 +187,8 @@ describe("normalizeNoticeCreateForm", () => {
     expect(result).toMatchObject({
       gisuMode: "specific",
       targetGisuId: 9,
-      orgMode: "umc",
+      orgMode: "chapter",
+      chapterId: 3,
     })
   })
 

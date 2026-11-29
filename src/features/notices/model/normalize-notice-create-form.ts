@@ -1,6 +1,7 @@
 import {
-  applyNoticeCentralHqChallengerGisuTarget,
   applyNoticeCentralHqStaffScopeTarget,
+  isNoticeCentralEducationTeamChallengerLimited,
+  isNoticeCentralHqChallengerTargetExpanded,
 } from "./notice-central-create-access"
 import {
   applyNoticeCreateChallengerUmcOnlyOrgPatch,
@@ -18,6 +19,8 @@ import type { NoticeCreateFormState } from "./notice-create-form"
 export type NormalizeNoticeCreateFormContext = {
   /** HQ_ADMIN: 중앙 운영진·학교 운영진 칩 선택 불가 */
   centralAdminStaffChipRestricted: boolean
+  centralEducationTeamMember: boolean
+  centralOperatingTeamMember: boolean
   /** HQ_LEAD: 학교 운영진 칩 선택 불가 */
   centralLeadStaffChipRestricted: boolean
   /** 세션(헤더) 활성 기수 */
@@ -100,6 +103,26 @@ export function normalizeNoticeCreateForm(
   }
 
   if (next.challengerEnabled && !next.staffEnabled) {
+    if (
+      isNoticeCentralEducationTeamChallengerLimited(
+        context.centralEducationTeamMember,
+        next,
+      ) &&
+      next.gisuMode === "all"
+    ) {
+      next = {
+        ...next,
+        gisuMode: "specific",
+        targetGisuId: context.sessionGisuId ?? next.targetGisuId,
+      }
+    }
+    const centralHqChallengerExpanded =
+      isNoticeCentralHqChallengerTargetExpanded(
+        context.centralLeadStaffChipRestricted,
+        context.centralOperatingTeamMember,
+      )
+    const unrestrictedChallengerOrg =
+      context.noticeCreateSuperAdmin || centralHqChallengerExpanded
     const challengerOrgLocks = {
       chapterPresidentChallengerActive:
         context.chapterPresidentCreateLock != null,
@@ -108,36 +131,19 @@ export function normalizeNoticeCreateForm(
     const challengerOrgPatch = applyNoticeCreateChallengerUmcOnlyOrgPatch(
       next,
       challengerOrgLocks,
+      { unrestrictedChallengerOrg },
     )
     if (Object.keys(challengerOrgPatch).length > 0) {
       next = { ...next, ...challengerOrgPatch }
     }
 
     if (
-      !canNoticeCreateUseChallengerPartSelection(next, context.sessionGisuId) &&
+      !canNoticeCreateUseChallengerPartSelection(next, context.sessionGisuId, {
+        centralHqChallengerExpanded,
+      }) &&
       next.parts.length > 0
     ) {
       next = { ...next, parts: [] }
-    }
-
-    if (
-      (context.centralLeadStaffChipRestricted ||
-        context.centralAdminStaffChipRestricted) &&
-      context.sessionGisuId != null
-    ) {
-      const challengerGisuPatch = applyNoticeCentralHqChallengerGisuTarget(
-        next,
-        context.sessionGisuId,
-        {
-          centralAdminStaffChipRestricted:
-            context.centralAdminStaffChipRestricted,
-          centralLeadStaffChipRestricted:
-            context.centralLeadStaffChipRestricted,
-        },
-      )
-      if (Object.keys(challengerGisuPatch).length > 0) {
-        next = { ...next, ...challengerGisuPatch }
-      }
     }
   }
 
