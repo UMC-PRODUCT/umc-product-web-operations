@@ -47,7 +47,7 @@ describe("normalizeNoticeCreateForm", () => {
     )
 
     expect(result.staffEnabled).toBe(false)
-    expect(result.staffScope).toBeNull()
+    expect(result.staffScope).toBe("ALL_STAFF")
   })
 
   it("슈퍼어드민은 종류·대상 잠금 보정을 적용하지 않는다", () => {

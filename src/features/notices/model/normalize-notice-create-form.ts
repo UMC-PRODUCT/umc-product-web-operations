@@ -66,7 +66,7 @@ export function normalizeNoticeCreateForm(
   const staffNoticeCreateEnabled =
     context.staffNoticeCreateEnabled ?? NOTICE_STAFF_CREATE_ENABLED
   if (!staffNoticeCreateEnabled && next.staffEnabled) {
-    next = { ...next, staffEnabled: false, staffScope: null }
+    next = { ...next, staffEnabled: false, staffScope: "ALL_STAFF" }
   }
 
   if (context.noticeCreateSuperAdmin) {
