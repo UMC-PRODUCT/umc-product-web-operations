@@ -147,7 +147,6 @@ export function WithdrawalRegisterEvidenceSection({
           maxImages={WITHDRAWAL_REGISTER_IMAGE_MAX}
           onAdd={addImage}
           onRemove={removeImage}
-          showEmptyPlaceholders
         />
       </div>
 
