@@ -58,6 +58,7 @@ import {
   resolveNoticeSchoolStaffLock,
 } from "../model/notice-school-staff-access"
 import {
+  resetSubmitNoticeCreateVoteProgress,
   submitNoticeCreate,
   type SubmitNoticeCreateProgress,
 } from "../model/submit-notice-create"
@@ -112,7 +113,12 @@ export function NoticeCreatePage({
     votePanelOpen,
   } = useNoticeVoteDraft({
     onDraftChange: () => {
-      submitProgressRef.current = null
+      const progress = submitProgressRef.current
+      if (progress == null) {
+        return
+      }
+      resetSubmitNoticeCreateVoteProgress(progress)
+      writeNoticeCreatePublishProgress(progress)
     },
   })
 

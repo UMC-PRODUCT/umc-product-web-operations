@@ -22,17 +22,24 @@ import {
   getVoteOptionProgressPercent,
   shouldCancelNoticeVoteOnLeave,
 } from "../model/notice-poll-vote"
+import { resolveNoticeVoteOptionVotersForDisplay } from "../model/notice-vote-option-voters-mock"
 import {
   cancelNoticeVoteResponse,
   saveNoticeVoteResponse,
 } from "../model/submit-notice-vote"
+import NoticeVoteOptionExpandIcon from "./assets/notice-vote-option-expand-icon.svg?react"
+import { NoticeDetailVoteOptionVotersDropdown } from "./notice-detail-vote-option-voters-dropdown"
 import {
   captureNoticeDialogFocus,
   restoreNoticeDialogFocus,
 } from "./notice-dialog-focus"
 import { showNoticeErrorToast } from "./show-notice-error-toast"
 
-import type { NoticePoll, NoticePollOption } from "../model/notice-detail.types"
+import type {
+  NoticePoll,
+  NoticePollOption,
+  NoticeVoteOptionVoter,
+} from "../model/notice-detail.types"
 
 type NoticeDetailVoteCardProps = {
   canManagePoll?: boolean
@@ -78,10 +85,107 @@ function VoteOptionInputRow({
   )
 }
 
+type VoteOptionVoteCountProps = {
+  isNamedVote: boolean
+  isVotersOpen: boolean
+  onVotersOpenChange: (open: boolean) => void
+  optionLabel: string
+  voteCount: number
+  voters?: NoticeVoteOptionVoter[]
+}
+
+function VoteOptionVoteCount({
+  isNamedVote,
+  isVotersOpen,
+  onVotersOpenChange,
+  optionLabel,
+  voteCount,
+  voters,
+}: VoteOptionVoteCountProps) {
+  const anchorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isVotersOpen) {
+      return
+    }
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) {
+        return
+      }
+      if (anchorRef.current?.contains(target)) {
+        return
+      }
+      onVotersOpenChange(false)
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onVotersOpenChange(false)
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("touchstart", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("touchstart", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [isVotersOpen, onVotersOpenChange])
+
+  if (!isNamedVote || voteCount < 1) {
+    return (
+      <span className="text-caption-1-regular text-placeholder shrink-0">
+        {formatVoteCount(voteCount)}
+      </span>
+    )
+  }
+
+  const displayVoters = resolveNoticeVoteOptionVotersForDisplay(voters)
+
+  return (
+    <div
+      className="relative inline-flex shrink-0 items-start gap-(--umc-spacing-gap-2)"
+      ref={anchorRef}
+    >
+      <span className="text-caption-1-regular text-placeholder">
+        {formatVoteCount(voteCount)}
+      </span>
+      <button
+        aria-expanded={isVotersOpen}
+        aria-haspopup="listbox"
+        aria-label={`${optionLabel} 투표자 보기`}
+        className={[
+          "inline-flex h-5 w-[14.502px] shrink-0 items-center justify-center border-0 bg-transparent p-0",
+          isVotersOpen ? "text-teal-grey-800" : "text-placeholder",
+        ].join(" ")}
+        onClick={() => {
+          onVotersOpenChange(!isVotersOpen)
+        }}
+        type="button"
+      >
+        <NoticeVoteOptionExpandIcon aria-hidden className="size-full" />
+      </button>
+      <NoticeDetailVoteOptionVotersDropdown
+        open={isVotersOpen}
+        optionLabel={optionLabel}
+        voters={displayVoters}
+      />
+    </div>
+  )
+}
+
 type VoteOptionResultRowProps = {
   anyViewerChoiceIsNonLeading: boolean
   isLeading: boolean
+  isNamedVote: boolean
   isViewerChoice: boolean
+  isVotersOpen: boolean
+  onVotersOpenChange: (open: boolean) => void
   option: NoticePollOption
   progressPercent: number
 }
@@ -137,7 +241,10 @@ function VoteResultCheckbox({ color }: { color: "brand" | "neutral" }) {
 function VoteOptionResultRow({
   anyViewerChoiceIsNonLeading,
   isLeading,
+  isNamedVote,
   isViewerChoice,
+  isVotersOpen,
+  onVotersOpenChange,
   option,
   progressPercent,
 }: VoteOptionResultRowProps) {
@@ -148,7 +255,7 @@ function VoteOptionResultRow({
   )
 
   return (
-    <li className="flex w-full flex-col gap-(--umc-spacing-gap-6)">
+    <li className="flex w-full flex-col gap-(--umc-spacing-gap-6) overflow-visible">
       <div className="flex w-full items-center justify-between gap-(--umc-spacing-gap-8)">
         <div className="flex min-h-6 min-w-0 items-center gap-(--umc-spacing-gap-4)">
           {resultCheckbox ? (
@@ -158,9 +265,14 @@ function VoteOptionResultRow({
             {option.label}
           </span>
         </div>
-        <span className="text-caption-1-regular text-placeholder shrink-0">
-          {formatVoteCount(option.voteCount)}
-        </span>
+        <VoteOptionVoteCount
+          isNamedVote={isNamedVote}
+          isVotersOpen={isVotersOpen}
+          onVotersOpenChange={onVotersOpenChange}
+          optionLabel={option.label}
+          voteCount={option.voteCount}
+          voters={option.voters}
+        />
       </div>
       <ProgressBar
         aria-label={`${option.label} ${progressPercent}%`}
@@ -202,6 +314,9 @@ export function NoticeDetailVoteCard({
   const [isRevoting, setIsRevoting] = useState(false)
   const [draftSelection, setDraftSelection] =
     useState<string[]>(initialSelection)
+  const [openVotersOptionId, setOpenVotersOptionId] = useState<string | null>(
+    null,
+  )
   const [endDialogOpen, setEndDialogOpen] = useState(false)
   const endDialogFocusStore = useRef<HTMLElement | null>(null)
   const [isEndingPoll, setIsEndingPoll] = useState(false)
@@ -239,6 +354,7 @@ export function NoticeDetailVoteCard({
     setHasEverVoted(nextSelection.length > 0)
     setDraftSelection(nextSelection)
     setIsRevoting(false)
+    setOpenVotersOptionId(null)
   }, [poll])
 
   useEffect(() => {
@@ -265,6 +381,7 @@ export function NoticeDetailVoteCard({
     !isPreview && !isAttached && !isClosed && (!hasEverVoted || isRevoting)
   const isInputMode = canVote
   const showResults = isAttached || isClosed || (hasEverVoted && !isRevoting)
+  const isNamedVote = !poll.isAnonymous
   const leadingOptionIds = useMemo(
     () => getLeadingOptionIds(options),
     [options],
@@ -432,13 +549,18 @@ export function NoticeDetailVoteCard({
         ) : null}
 
         {showResults ? (
-          <ul className="flex w-full list-none flex-col gap-(--umc-spacing-gap-16) p-0">
+          <ul className="flex w-full list-none flex-col gap-(--umc-spacing-gap-16) overflow-visible p-0">
             {options.map((option) => (
               <VoteOptionResultRow
                 anyViewerChoiceIsNonLeading={anyViewerChoiceIsNonLeading}
                 isLeading={leadingOptionIds.has(option.id)}
+                isNamedVote={isNamedVote && showResults}
                 isViewerChoice={viewerSelection.includes(option.id)}
+                isVotersOpen={openVotersOptionId === option.id}
                 key={option.id}
+                onVotersOpenChange={(open) => {
+                  setOpenVotersOptionId(open ? option.id : null)
+                }}
                 option={option}
                 progressPercent={getVoteOptionProgressPercent(option, options)}
               />

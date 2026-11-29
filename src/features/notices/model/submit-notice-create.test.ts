@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { INITIAL_NOTICE_CREATE_FORM } from "./notice-create-form"
-import { submitNoticeCreate } from "./submit-notice-create"
+import {
+  resetSubmitNoticeCreateVoteProgress,
+  submitNoticeCreate,
+} from "./submit-notice-create"
 
 const postNotice = vi.fn()
 const replaceNoticeLinks = vi.fn()
@@ -143,6 +146,34 @@ describe("submitNoticeCreate", () => {
       noticeIds: [100],
       voted: [true],
     })
+  })
+
+  it("resets only vote flags when vote draft changes after a notice was created", async () => {
+    const progress = {
+      imageIds: [],
+      noticeIds: [100],
+      attached: [true],
+      voted: [true],
+    }
+
+    resetSubmitNoticeCreateVoteProgress(progress)
+
+    expect(progress).toEqual({
+      imageIds: [],
+      noticeIds: [100],
+      attached: [true],
+      voted: [false],
+    })
+
+    await submitNoticeCreate({
+      form: baseForm,
+      progress,
+      session,
+      voteDraft,
+    })
+
+    expect(postNotice).not.toHaveBeenCalled()
+    expect(addNoticeVote).toHaveBeenCalledWith(100, expect.any(Object))
   })
 
   it("does not repost a notice or re-add a vote on retry", async () => {

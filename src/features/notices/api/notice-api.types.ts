@@ -71,10 +71,21 @@ export type NoticeLinkInfo = {
   url: string
 }
 
+export type VoteOptionSelectedMemberInfo = {
+  challengerId?: number
+  chapterName?: string | null
+  memberId?: number
+  name?: string | null
+  nickname?: string | null
+  part?: NoticePart | null
+  schoolName?: string | null
+}
+
 export type VoteOptionInfo = {
   content: string
   optionId: number
   selectedMemberIds?: number[]
+  selectedMembers?: VoteOptionSelectedMemberInfo[]
   voteCount: number
   voteRate: number
 }
