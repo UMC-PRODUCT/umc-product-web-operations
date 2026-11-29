@@ -24,6 +24,8 @@ type NoticeCreateFormFieldsProps = {
   noticeCreateSuperAdmin?: boolean
   /** HQ_ADMIN: 중앙 운영진·학교 운영진 칩 비활성 */
   centralAdminStaffChipRestricted?: boolean
+  centralEducationTeamMember?: boolean
+  centralOperatingTeamMember?: boolean
   /** HQ_LEAD: 학교 운영진 칩 비활성 */
   centralLeadStaffChipRestricted?: boolean
   /** 지부장: 챌린저 대상 공지만 작성 (체크 고정) */
@@ -56,6 +58,8 @@ type NoticeCreateFormFieldsProps = {
 
 export function NoticeCreateFormFields({
   centralAdminStaffChipRestricted = false,
+  centralEducationTeamMember = false,
+  centralOperatingTeamMember = false,
   centralLeadStaffChipRestricted = false,
   centralUnrestrictedCreate = false,
   noticeCreateSuperAdmin = false,
@@ -85,6 +89,8 @@ export function NoticeCreateFormFields({
 }: NoticeCreateFormFieldsProps) {
   const locks = resolveNoticeCreateFormLocks({
     centralAdminStaffChipRestricted,
+    centralEducationTeamMember,
+    centralOperatingTeamMember,
     centralLeadStaffChipRestricted,
     centralUnrestrictedCreate,
     chapterPresidentChallengerOnly,

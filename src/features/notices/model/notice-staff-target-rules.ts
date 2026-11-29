@@ -43,10 +43,12 @@ export function canNoticeCreateUsePartSelection(
     | "targetGisuId"
   >,
   sessionGisuId?: number | null,
+  options?: { centralHqChallengerExpanded?: boolean },
 ): boolean {
   const challengerParts = canNoticeCreateUseChallengerPartSelection(
     form,
     sessionGisuId,
+    options,
   )
   const staffParts =
     form.staffEnabled &&

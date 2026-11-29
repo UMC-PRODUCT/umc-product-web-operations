@@ -10,11 +10,15 @@ import {
   enableNoticeCreateChallengerAudience,
   enableNoticeCreateStaffAudience,
   isNoticeCentralAdminStaffChipRestricted,
+  isNoticeCentralEducationTeamChallengerLimited,
+  isNoticeCentralEducationTeamMember,
   isNoticeCentralHqChallengerGisuLocked,
+  isNoticeCentralHqChallengerTargetExpanded,
   isNoticeCentralHqStaffGisuLocked,
   isNoticeCentralLeadStaffChipRestricted,
   isNoticeCentralLeadStaffGisuLocked,
   isNoticeCentralLeadStaffOrgRowHidden,
+  isNoticeCentralOperatingTeamMember,
   isNoticeCentralUnrestrictedCreateContext,
 } from "./notice-central-create-access"
 import { INITIAL_NOTICE_CREATE_FORM } from "./notice-create-form"
@@ -193,29 +197,65 @@ describe("HQ_LEAD staff scope target rules", () => {
   })
 })
 
-describe("HQ challenger gisu lock", () => {
-  it("locks active gisu for HQ roles on challenger-only notices", () => {
+describe("HQ challenger target expansion", () => {
+  it("marks HQ lead and operating team for expanded challenger targeting", () => {
+    expect(isNoticeCentralHqChallengerTargetExpanded(true, false)).toBe(true)
+    expect(isNoticeCentralHqChallengerTargetExpanded(false, true)).toBe(true)
+    expect(isNoticeCentralHqChallengerTargetExpanded(false, false)).toBe(false)
+  })
+
+  it("detects central operating and education team members separately", () => {
     expect(
-      isNoticeCentralHqChallengerGisuLocked(true, false, {
+      isNoticeCentralOperatingTeamMember({
+        isSuperAdmin: false,
+        scope: "CENTRAL",
+        roleTypes: ["CENTRAL_OPERATING_TEAM_MEMBER"],
+      }),
+    ).toBe(true)
+    expect(
+      isNoticeCentralEducationTeamMember({
+        isSuperAdmin: false,
+        scope: "CENTRAL",
+        roleTypes: ["CENTRAL_EDUCATION_TEAM_MEMBER"],
+      }),
+    ).toBe(true)
+    expect(
+      isNoticeCentralHqChallengerTargetExpanded(
+        false,
+        isNoticeCentralOperatingTeamMember({
+          isSuperAdmin: false,
+          scope: "CENTRAL",
+          roleTypes: ["CENTRAL_EDUCATION_TEAM_MEMBER"],
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it("limits education team challenger to specific gisu and nationwide org", () => {
+    expect(
+      isNoticeCentralEducationTeamChallengerLimited(true, {
         challengerEnabled: true,
         staffEnabled: false,
       }),
     ).toBe(true)
     expect(
-      isNoticeCentralHqChallengerGisuLocked(false, true, {
+      isNoticeCentralEducationTeamChallengerLimited(true, {
         challengerEnabled: true,
-        staffEnabled: false,
-      }),
-    ).toBe(true)
-    expect(
-      isNoticeCentralHqChallengerGisuLocked(true, false, {
-        challengerEnabled: false,
         staffEnabled: true,
       }),
     ).toBe(false)
   })
 
-  it("patches all-gisu challenger to active gisu", () => {
+  it("does not lock challenger gisu to active generation", () => {
+    expect(
+      isNoticeCentralHqChallengerGisuLocked(true, false, {
+        challengerEnabled: true,
+        staffEnabled: false,
+      }),
+    ).toBe(false)
+  })
+
+  it("does not patch challenger gisu target", () => {
     expect(
       applyNoticeCentralHqChallengerGisuTarget(
         {
@@ -231,10 +271,7 @@ describe("HQ challenger gisu lock", () => {
           centralLeadStaffChipRestricted: true,
         },
       ),
-    ).toEqual({
-      gisuMode: "specific",
-      targetGisuId: 9,
-    })
+    ).toEqual({})
   })
 })
 

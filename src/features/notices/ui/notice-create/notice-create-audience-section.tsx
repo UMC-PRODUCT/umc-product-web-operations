@@ -4,10 +4,10 @@ import { useMemo } from "react"
 import {
   applyCentralChallengerDisabledTargetReset,
   applyCentralStaffDisabledTargetReset,
-  applyNoticeCentralHqChallengerGisuTarget,
   applyNoticeCentralHqStaffScopeTarget,
   enableNoticeCreateChallengerAudience,
   enableNoticeCreateStaffAudience,
+  isNoticeCentralHqChallengerTargetExpanded,
 } from "../../model/notice-central-create-access"
 import { applyNoticeCreateChallengerUmcOnlyOrgPatch } from "../../model/notice-challenger-target-rules"
 import { applyNoticeChapterPresidentCreateFormLock } from "../../model/notice-chapter-president-access"
@@ -117,16 +117,19 @@ export function NoticeCreateAudienceSection({
     onChange(patch)
   }
 
+  const { centralOperatingTeamMember } = locks
+
+  const unrestrictedChallengerOrg =
+    noticeCreateSuperAdmin ||
+    isNoticeCentralHqChallengerTargetExpanded(
+      centralLeadStaffChipRestricted,
+      centralOperatingTeamMember,
+    )
+
   const withChallengerUmcOnlyOrg = (
     patch: Partial<NoticeCreateFormState>,
   ): Partial<NoticeCreateFormState> => {
-    if (
-      noticeCreateSuperAdmin ||
-      centralUnrestrictedCreate ||
-      chapterPresidentLocked ||
-      schoolExecutiveLocked ||
-      schoolStaffLocked
-    ) {
+    if (chapterPresidentLocked || schoolExecutiveLocked || schoolStaffLocked) {
       return patch
     }
 
@@ -139,6 +142,7 @@ export function NoticeCreateAudienceSection({
             chapterPresidentChallengerActive || chapterPresidentLocked,
           schoolExecutiveLocked,
         },
+        { unrestrictedChallengerOrg },
       ),
     }
   }
@@ -155,12 +159,12 @@ export function NoticeCreateAudienceSection({
 
     const merged = { ...form, ...patch }
 
+    if (!merged.staffEnabled) {
+      return patch
+    }
+
     return {
       ...patch,
-      ...applyNoticeCentralHqChallengerGisuTarget(merged, sessionGisuId, {
-        centralAdminStaffChipRestricted,
-        centralLeadStaffChipRestricted,
-      }),
       ...applyNoticeCentralHqStaffScopeTarget(merged, sessionGisuId, {
         centralAdminStaffChipRestricted,
         centralLeadStaffChipRestricted,
