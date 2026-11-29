@@ -251,7 +251,9 @@ export function FormImageGallery({
     })
   }
 
+  // 빈 체커보드 placeholder만으로는 좌우 인디케이터를 띄우지 않는다.
   const hasLikelyOverflow =
+    totalImageCount > 0 &&
     estimateGalleryScrollWidth(scrollTileCount) > scrollViewportWidthPx
 
   return (
