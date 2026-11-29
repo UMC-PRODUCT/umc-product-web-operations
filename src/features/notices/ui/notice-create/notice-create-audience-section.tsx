@@ -1,6 +1,8 @@
 import { Checkbox, OptionButtonGroup } from "@umc-product/react"
 import { useMemo } from "react"
 
+import { cn } from "@/shared/lib/cn"
+
 import {
   applyCentralChallengerDisabledTargetReset,
   applyCentralStaffDisabledTargetReset,
@@ -24,6 +26,7 @@ import {
   applyNoticeSchoolExecutiveChallengerCreateLock,
   NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE,
 } from "../../model/notice-school-executive-access"
+import { NOTICE_STAFF_CREATE_ENABLED } from "../../model/notice-staff-ui"
 import { NoticeCreateSection } from "./notice-create-section"
 
 import type { NoticeCreateFormLocks } from "./notice-create-form-locks"
@@ -63,6 +66,12 @@ export function NoticeCreateAudienceSection({
 
   const challengerAudienceLocked =
     chapterPresidentAudienceLocked || schoolStaffAudienceLocked
+
+  const staffAudienceDisabled =
+    !NOTICE_STAFF_CREATE_ENABLED ||
+    challengerAudienceLocked ||
+    schoolStaffAudienceLocked ||
+    lockAudienceAndTarget
 
   const staffScopeOptions = useMemo(
     () =>
@@ -315,24 +324,26 @@ export function NoticeCreateAudienceSection({
             선택한 챌린저의 앱 공지 목록에 올라가요
           </span>
         </div>
-        <div className="flex items-center gap-(--umc-spacing-gap-8)">
+        <div
+          className={cn(
+            "flex items-center gap-(--umc-spacing-gap-8)",
+            // 공지 작성 툴바 disabled와 동일하게 행 전체(라벨·보조 텍스트)를 비활성 톤으로 맞춤
+            !NOTICE_STAFF_CREATE_ENABLED && "opacity-40",
+          )}
+        >
           <Checkbox
             checked={form.staffEnabled}
             color={
-              lockAudienceAndTarget
+              staffAudienceDisabled
                 ? "neutral"
                 : form.staffEnabled
                   ? "brand"
                   : "neutral"
             }
-            disabled={
-              challengerAudienceLocked ||
-              schoolStaffAudienceLocked ||
-              lockAudienceAndTarget
-            }
+            disabled={staffAudienceDisabled}
             labelPlacement="end"
             onCheckedChange={(checked) => {
-              if (challengerAudienceLocked || schoolStaffAudienceLocked) {
+              if (staffAudienceDisabled) {
                 return
               }
 
@@ -404,7 +415,14 @@ export function NoticeCreateAudienceSection({
           >
             운영진 대상 공지
           </Checkbox>
-          <span className="text-body-3-regular text-neutral-medium-600">
+          <span
+            className={cn(
+              "text-body-3-regular",
+              staffAudienceDisabled
+                ? "text-neutral-weak-500"
+                : "text-neutral-medium-600",
+            )}
+          >
             운영진만 볼 수 있어요
           </span>
         </div>

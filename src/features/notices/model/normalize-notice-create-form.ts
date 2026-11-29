@@ -13,6 +13,7 @@ import {
   applyNoticeSchoolExecutiveChallengerCreateLock,
   NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE,
 } from "./notice-school-executive-access"
+import { NOTICE_STAFF_CREATE_ENABLED } from "./notice-staff-ui"
 
 import type { NoticeCreateFormState } from "./notice-create-form"
 
@@ -45,6 +46,11 @@ export type NormalizeNoticeCreateFormContext = {
   contextGeneration: number | null
   /** 슈퍼어드민: 역할·대상 잠금 보정 없음 */
   noticeCreateSuperAdmin: boolean
+  /**
+   * 운영진 대상 공지 작성 허용 여부.
+   * 생략 시 `NOTICE_STAFF_CREATE_ENABLED`를 쓴다.
+   */
+  staffNoticeCreateEnabled?: boolean
 }
 
 /**
@@ -56,6 +62,12 @@ export function normalizeNoticeCreateForm(
   context: NormalizeNoticeCreateFormContext,
 ): NoticeCreateFormState {
   let next = form
+
+  const staffNoticeCreateEnabled =
+    context.staffNoticeCreateEnabled ?? NOTICE_STAFF_CREATE_ENABLED
+  if (!staffNoticeCreateEnabled && next.staffEnabled) {
+    next = { ...next, staffEnabled: false, staffScope: "ALL_STAFF" }
+  }
 
   if (context.noticeCreateSuperAdmin) {
     const nextParts = filterNoticeCreateParts(
