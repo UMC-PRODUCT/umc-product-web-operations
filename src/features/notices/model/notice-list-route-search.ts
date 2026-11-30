@@ -1,6 +1,12 @@
+import {
+  isNoticeApiScopeStage,
+  NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS,
+  type NoticeListScopeStage,
+  type NoticeScopeStage,
+} from "./notice-scope-stage"
+
 import type { NoticePart } from "../api/notice-api.types"
 import type { NoticeCreateStaffScope } from "./notice-create-form"
-import type { NoticeScopeStage } from "./notice-scope-stage"
 import type { NoticeAudience, NoticeListFilters } from "./types"
 
 const NOTICE_PART_VALUES = [
@@ -19,6 +25,7 @@ const NOTICE_PART_VALUES = [
 const VALID_NOTICE_PARTS = new Set<string>(NOTICE_PART_VALUES)
 
 const VALID_STAFF_RECIPIENTS = new Set<string>([
+  "ALL_STAFF",
   "CENTRAL_MEMBER",
   "SCHOOL_CORE",
   "SCHOOL_PART_LEADER",
@@ -47,8 +54,15 @@ export function parseNoticeListPage(value: unknown): number {
   return Math.floor(parsed)
 }
 
-function parseNoticeListScopeStage(value: unknown): NoticeScopeStage | null {
-  if (value === "chapter" || value === "school" || value === "part") {
+function parseNoticeListScopeStage(
+  value: unknown,
+): NoticeListScopeStage | null {
+  if (
+    value === "chapter" ||
+    value === "school" ||
+    value === "part" ||
+    value === NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS
+  ) {
     return value
   }
 
@@ -141,7 +155,10 @@ export function parseNoticeListFiltersFromSearch(
         ...EMPTY_LIST_FILTERS,
         query,
         scopeStage,
-        scope: parseNoticeListScopeValue(search.scope, scopeStage),
+        scope: parseNoticeListScopeValue(
+          search.scope,
+          isNoticeApiScopeStage(scopeStage) ? scopeStage : null,
+        ),
         part,
         staffRecipient: parseNoticeListStaffRecipient(search.staffRecipient),
       },
@@ -162,26 +179,22 @@ export function parseNoticeListFiltersFromSearch(
   }
 }
 
+/** 목록 URL search — 탭(audience)·페이지는 history state / 로컬 state */
 export type NoticeListFilterSearchParams = {
-  audience: NoticeAudience
   chapterScope?: string
-  page?: number
   part?: NoticePart
   q?: string
   schoolScope?: string
   scope?: string
-  scopeStage?: NoticeScopeStage
+  scopeStage?: NoticeListScopeStage
   staffRecipient?: NoticeCreateStaffScope
 }
 
 export function buildNoticeListFilterSearchParams(input: {
   audience: NoticeAudience
   filters: Omit<NoticeListFilters, "audience">
-  page: number
 }): NoticeListFilterSearchParams {
-  const search: NoticeListFilterSearchParams = {
-    audience: input.audience,
-  }
+  const search: NoticeListFilterSearchParams = {}
 
   const query = input.filters.query.trim()
   if (query) {
@@ -220,10 +233,6 @@ export function buildNoticeListFilterSearchParams(input: {
     }
   }
 
-  if (input.page > 1) {
-    search.page = input.page
-  }
-
   return search
 }
 
@@ -232,14 +241,12 @@ export function areNoticeListFilterSearchParamsEqual(
   right: NoticeListFilterSearchParams,
 ): boolean {
   return (
-    left.audience === right.audience &&
     (left.q ?? "") === (right.q ?? "") &&
     (left.chapterScope ?? null) === (right.chapterScope ?? null) &&
     (left.schoolScope ?? null) === (right.schoolScope ?? null) &&
     (left.scopeStage ?? null) === (right.scopeStage ?? null) &&
     (left.scope ?? null) === (right.scope ?? null) &&
     (left.part ?? null) === (right.part ?? null) &&
-    (left.staffRecipient ?? null) === (right.staffRecipient ?? null) &&
-    (left.page ?? 1) === (right.page ?? 1)
+    (left.staffRecipient ?? null) === (right.staffRecipient ?? null)
   )
 }

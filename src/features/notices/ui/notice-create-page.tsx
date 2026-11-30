@@ -1,14 +1,31 @@
 import "./notice-create-publish-dialog.css"
 
-import { useQuery } from "@tanstack/react-query"
-import { useBlocker, useNavigate } from "@tanstack/react-router"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import { Dialog, useToast } from "@umc-product/react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
+import { toOrganizationLists } from "@/entities/organization"
+
 import { buildNoticeCreateSummary } from "../model/build-notice-create-summary"
-import { isNoticeCentralUnrestrictedCreateContext } from "../model/notice-central-create-access"
 import {
-  applyNoticeChapterPresidentCreateFormLock,
+  normalizeNoticeCreateForm,
+  resetNoticeCreateOrganization,
+} from "../model/normalize-notice-create-form"
+import {
+  isNoticeSuperAdminContext,
+  isTemporaryChapterSchoolExecutiveDual,
+  type NoticeAdminAccessContext,
+} from "../model/notice-admin-access-context"
+import {
+  isNoticeCentralAdminStaffChipRestricted,
+  isNoticeCentralEducationTeamMember,
+  isNoticeCentralHqChallengerTargetExpanded,
+  isNoticeCentralLeadStaffChipRestricted,
+  isNoticeCentralOperatingTeamMember,
+  isNoticeCentralUnrestrictedCreateContext,
+} from "../model/notice-central-create-access"
+import {
   isNoticeChapterPresidentChallengerContext,
   resolveNoticeChapterPresidentChallengerLock,
 } from "../model/notice-chapter-president-access"
@@ -19,44 +36,52 @@ import {
 } from "../model/notice-create-form"
 import { noticeCreateGisuListQueryOptions } from "../model/notice-create-gisu-query"
 import {
-  filterNoticeCreateParts,
   resolveNoticeCreateContextGisuId,
   resolveNoticeCreatePartOptions,
 } from "../model/notice-create-part-options"
+import {
+  readNoticeCreatePublishProgress,
+  writeNoticeCreatePublishProgress,
+} from "../model/notice-create-publish-progress-storage"
 import { noticeListOrganizationQueryOptions } from "../model/notice-list-organization-query"
 import {
   NOTICE_CREATE_FORBIDDEN_TOAST_MESSAGE,
   NOTICE_CREATE_IMAGE_UPLOAD_FAILURE_TOAST_MESSAGE,
-  NOTICE_CREATE_PUBLISH_NETWORK_ERROR_MESSAGE,
+  NOTICE_PUBLISH_TOAST_MESSAGE,
 } from "../model/notice-outcomes"
 import {
-  applyNoticeSchoolExecutiveChallengerCreateLock,
-  NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE,
+  isNoticeSchoolExecutiveContext,
+  resolveNoticeCreateDualSchoolTargetLock,
   resolveNoticeSchoolExecutiveLock,
 } from "../model/notice-school-executive-access"
 import {
+  isNoticeSchoolStaffChallengerOnlyContext,
   isNoticeSchoolStaffContext,
   resolveNoticeSchoolStaffLock,
 } from "../model/notice-school-staff-access"
-import { submitNoticeCreate } from "../model/submit-notice-create"
+import {
+  resetSubmitNoticeCreateVoteProgress,
+  submitNoticeCreate,
+  type SubmitNoticeCreateProgress,
+} from "../model/submit-notice-create"
 import { NoticeCreateFormFields } from "./notice-create/notice-create-form-fields"
-import { NoticeCreatePublishDialogErrorToast } from "./notice-create/notice-create-publish-dialog-error-toast"
 import { NoticeCreateSummaryPanel } from "./notice-create/notice-create-summary-panel"
 import { NoticeCreateVotePanel } from "./notice-create/notice-create-vote-panel"
 import { NoticeVoteDeleteDialog } from "./notice-create/notice-vote-delete-dialog"
-import { NoticeDialogDimmed } from "./notice-dialog-dimmed"
 import {
   captureNoticeDialogFocus,
   restoreNoticeDialogFocus,
 } from "./notice-dialog-focus"
 import {
   showNoticeCreateForbiddenToast,
+  showNoticeCreatePublishFailureToast,
   showNoticeErrorToast,
   showNoticeImageUploadFailureToast,
 } from "./show-notice-error-toast"
+import { showNoticePrimarySuccessToast } from "./show-notice-primary-success-toast"
+import { useNoticeLeaveConfirm } from "./use-notice-leave-confirm"
+import { useNoticeVoteDraft } from "./use-notice-vote-draft"
 
-import type { NoticeAdminAccessContext } from "../model/notice-admin-access-context"
-import type { NoticeCreateVoteDraft } from "../model/notice-create-vote-draft"
 import type { NoticeOperatorSession } from "../model/notice-session"
 
 type NoticeCreatePageProps = {
@@ -73,42 +98,56 @@ export function NoticeCreatePage({
   const [form, setForm] = useState<NoticeCreateFormState>(
     INITIAL_NOTICE_CREATE_FORM,
   )
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [showRequiredFieldErrors, setShowRequiredFieldErrors] = useState(false)
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
-  const allowLeaveRef = useRef(false)
-  const pendingLeaveToRef = useRef<string | null>(null)
-  const leaveDialogFocusStore = useRef<HTMLElement | null>(null)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)
-  const [publishNetworkError, setPublishNetworkError] = useState(false)
   const publishDialogFocusStore = useRef<HTMLElement | null>(null)
-  const [votePanelOpen, setVotePanelOpen] = useState(false)
-  const [voteDeleteDialogOpen, setVoteDeleteDialogOpen] = useState(false)
-  const [voteDraft, setVoteDraft] = useState<NoticeCreateVoteDraft | null>(null)
+  /** 게시 실패 후 재시도 시 완료된 단계(이미지·공지·첨부·투표)를 건너뛰기 위한 진행 상황 */
+  const submitProgressRef = useRef<SubmitNoticeCreateProgress | null>(null)
+  const {
+    clearVoteDraft,
+    closeVotePanel,
+    openVoteDeleteDialog,
+    openVotePanel,
+    saveVoteDraft,
+    setVoteDeleteDialogOpen,
+    voteDeleteDialogOpen,
+    voteDraft,
+    votePanelOpen,
+  } = useNoticeVoteDraft({
+    onDraftChange: () => {
+      const progress = submitProgressRef.current
+      if (progress == null) {
+        return
+      }
+      resetSubmitNoticeCreateVoteProgress(progress)
+      writeNoticeCreatePublishProgress(progress)
+    },
+  })
+
+  useEffect(() => {
+    const stored = readNoticeCreatePublishProgress()
+    if (stored != null) {
+      submitProgressRef.current = stored
+    }
+  }, [])
 
   const isDirty = useMemo(
     () => isNoticeCreateFormDirty(form) || voteDraft != null,
     [form, voteDraft],
   )
 
-  const blocker = useBlocker({
-    enableBeforeUnload: isDirty,
-    shouldBlockFn: () => {
-      if (allowLeaveRef.current) {
-        return false
-      }
-      return isDirty
+  const {
+    allowLeave,
+    confirmLeave,
+    dismissLeaveDialog,
+    leaveDialogOpen,
+    requestLeave,
+  } = useNoticeLeaveConfirm({
+    isDirty,
+    navigateTo: (to) => {
+      void navigate({ to })
     },
-    withResolver: true,
   })
-
-  useEffect(() => {
-    if (blocker.status === "blocked") {
-      captureNoticeDialogFocus(leaveDialogFocusStore)
-      setLeaveDialogOpen(true)
-    }
-  }, [blocker.status])
-
   const gisuListQuery = useQuery(noticeCreateGisuListQueryOptions())
 
   const contextGisuId = useMemo(
@@ -118,6 +157,11 @@ export function NoticeCreatePage({
 
   const organizationQuery = useQuery(
     noticeListOrganizationQueryOptions(contextGisuId),
+  )
+
+  const organizationLists = useMemo(
+    () => toOrganizationLists(organizationQuery.data),
+    [organizationQuery.data],
   )
 
   const contextGeneration = useMemo(() => {
@@ -135,21 +179,31 @@ export function NoticeCreatePage({
     [contextGeneration],
   )
 
-  useEffect(() => {
-    if (session.gisuId == null) {
-      return
-    }
-    setForm((current) => {
-      if (current.gisuMode !== "specific" || current.targetGisuId != null) {
-        return current
-      }
-      return { ...current, targetGisuId: session.gisuId }
-    })
-  }, [session.gisuId])
+  const noticeCreateSuperAdmin = useMemo(
+    () => isNoticeSuperAdminContext(adminSession),
+    [adminSession],
+  )
+
+  /** 임시(#83): 겸직 시 공지 작성 대상만 본교로 한정 */
+  const temporaryDualSchoolTargetLock = useMemo(
+    () => isTemporaryChapterSchoolExecutiveDual(adminSession),
+    [adminSession],
+  )
 
   const chapterPresidentChallengerOnly = useMemo(
-    () => isNoticeChapterPresidentChallengerContext(adminSession),
-    [adminSession],
+    () =>
+      noticeCreateSuperAdmin || temporaryDualSchoolTargetLock
+        ? false
+        : isNoticeChapterPresidentChallengerContext(adminSession),
+    [adminSession, noticeCreateSuperAdmin, temporaryDualSchoolTargetLock],
+  )
+
+  const schoolStaffChallengerOnly = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeSchoolStaffChallengerOnlyContext(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
   )
 
   const centralUnrestrictedCreate = useMemo(
@@ -157,187 +211,241 @@ export function NoticeCreatePage({
     [adminSession],
   )
 
-  const chapterPresidentCreateLock = useMemo(() => {
-    const resolved = resolveNoticeChapterPresidentChallengerLock(
+  const centralLeadStaffChipRestricted = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralLeadStaffChipRestricted(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  const centralAdminStaffChipRestricted = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralAdminStaffChipRestricted(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  const centralOperatingTeamMember = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralOperatingTeamMember(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  const centralEducationTeamMember = useMemo(
+    () =>
+      noticeCreateSuperAdmin
+        ? false
+        : isNoticeCentralEducationTeamMember(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  const chapterPresidentLockResult = useMemo(() => {
+    if (noticeCreateSuperAdmin || temporaryDualSchoolTargetLock) {
+      return { status: "not-applicable" as const }
+    }
+
+    return resolveNoticeChapterPresidentChallengerLock(
       adminSession,
-      organizationQuery.data,
+      organizationLists,
     )
-    if (resolved == null || session.gisuId == null) {
+  }, [
+    adminSession,
+    noticeCreateSuperAdmin,
+    organizationLists,
+    temporaryDualSchoolTargetLock,
+  ])
+
+  const chapterPresidentUnresolved =
+    chapterPresidentLockResult.status === "unresolved"
+
+  const chapterPresidentLockedChapterId =
+    chapterPresidentLockResult.status === "locked"
+      ? chapterPresidentLockResult.lock.chapterId
+      : null
+
+  const chapterPresidentCreateLock = useMemo(() => {
+    if (chapterPresidentLockedChapterId == null || session.gisuId == null) {
       return null
     }
 
     return {
-      chapterId: resolved.chapterId,
+      chapterId: chapterPresidentLockedChapterId,
       targetGisuId: session.gisuId,
     }
-  }, [adminSession, organizationQuery.data, session.gisuId])
+  }, [chapterPresidentLockedChapterId, session.gisuId])
 
-  useEffect(() => {
-    if (!chapterPresidentChallengerOnly) {
-      return
-    }
-
-    setForm((current) => {
-      if (current.challengerEnabled && !current.staffEnabled) {
-        return current
-      }
-
-      return {
-        ...current,
-        challengerEnabled: true,
-        staffEnabled: false,
-      }
-    })
-  }, [chapterPresidentChallengerOnly])
-
-  useEffect(() => {
-    if (chapterPresidentCreateLock == null) {
-      return
-    }
-
-    setForm((current) => {
-      if (!current.challengerEnabled) {
-        return current
-      }
-
-      const next = applyNoticeChapterPresidentCreateFormLock({
-        form: { ...current, staffEnabled: false },
-        ...chapterPresidentCreateLock,
-      })
-
-      if (
-        next.gisuMode === current.gisuMode &&
-        next.targetGisuId === current.targetGisuId &&
-        next.orgMode === current.orgMode &&
-        next.chapterId === current.chapterId &&
-        next.schoolId === current.schoolId
-      ) {
-        return current
-      }
-
-      return next
-    })
-  }, [chapterPresidentCreateLock])
-
-  const schoolExecutiveCreateLock = useMemo(() => {
-    if (chapterPresidentCreateLock != null || session.gisuId == null) {
+  const schoolExecutiveLockedSchoolId = useMemo(() => {
+    if (
+      chapterPresidentCreateLock != null ||
+      session.gisuId == null ||
+      schoolStaffChallengerOnly
+    ) {
       return null
     }
 
-    const resolved =
-      resolveNoticeSchoolExecutiveLock(adminSession, organizationQuery.data) ??
-      resolveNoticeSchoolStaffLock(adminSession, organizationQuery.data)
-    if (resolved == null) {
+    if (temporaryDualSchoolTargetLock) {
+      return (
+        resolveNoticeCreateDualSchoolTargetLock(adminSession, organizationLists)
+          ?.schoolId ??
+        adminSession.schoolId ??
+        null
+      )
+    }
+
+    if (!isNoticeSchoolExecutiveContext(adminSession)) {
       return null
     }
 
-    return {
-      schoolId: resolved.schoolId,
-      targetGisuId: session.gisuId,
-    }
+    return (
+      resolveNoticeSchoolExecutiveLock(adminSession, organizationLists)
+        ?.schoolId ?? null
+    )
   }, [
     adminSession,
     chapterPresidentCreateLock,
-    organizationQuery.data,
+    organizationLists,
+    schoolStaffChallengerOnly,
     session.gisuId,
+    temporaryDualSchoolTargetLock,
+  ])
+
+  const schoolStaffLockedSchoolId = useMemo(() => {
+    if (
+      !schoolStaffChallengerOnly ||
+      chapterPresidentCreateLock != null ||
+      session.gisuId == null
+    ) {
+      return null
+    }
+
+    return (
+      resolveNoticeSchoolStaffLock(adminSession, organizationLists)?.schoolId ??
+      null
+    )
+  }, [
+    adminSession,
+    chapterPresidentCreateLock,
+    organizationLists,
+    schoolStaffChallengerOnly,
+    session.gisuId,
+  ])
+
+  const schoolExecutiveCreateLock = useMemo(() => {
+    if (schoolExecutiveLockedSchoolId == null || session.gisuId == null) {
+      return null
+    }
+
+    return {
+      schoolId: schoolExecutiveLockedSchoolId,
+      targetGisuId: session.gisuId,
+    }
+  }, [schoolExecutiveLockedSchoolId, session.gisuId])
+
+  const schoolStaffCreateLock = useMemo(() => {
+    if (schoolStaffLockedSchoolId == null || session.gisuId == null) {
+      return null
+    }
+
+    return {
+      schoolId: schoolStaffLockedSchoolId,
+      targetGisuId: session.gisuId,
+    }
+  }, [schoolStaffLockedSchoolId, session.gisuId])
+
+  const schoolStaffPartsRequired = useMemo(
+    () => !noticeCreateSuperAdmin && isNoticeSchoolStaffContext(adminSession),
+    [adminSession, noticeCreateSuperAdmin],
+  )
+
+  useEffect(() => {
+    setForm((current) =>
+      normalizeNoticeCreateForm(current, {
+        centralAdminStaffChipRestricted,
+        centralEducationTeamMember,
+        centralOperatingTeamMember,
+        centralLeadStaffChipRestricted,
+        chapterPresidentChallengerOnly,
+        chapterPresidentCreateLock,
+        contextGeneration,
+        schoolExecutiveCreateLock,
+        schoolStaffChallengerOnly,
+        schoolStaffCreateLock,
+        noticeCreateSuperAdmin,
+        sessionGisuId: session.gisuId,
+      }),
+    )
+  }, [
+    centralAdminStaffChipRestricted,
+    centralEducationTeamMember,
+    centralOperatingTeamMember,
+    centralLeadStaffChipRestricted,
+    chapterPresidentChallengerOnly,
+    noticeCreateSuperAdmin,
+    chapterPresidentLockedChapterId,
+    contextGeneration,
+    schoolExecutiveLockedSchoolId,
+    schoolStaffChallengerOnly,
+    schoolStaffCreateLock,
+    schoolStaffLockedSchoolId,
+    session.gisuId,
+    chapterPresidentCreateLock,
+    schoolExecutiveCreateLock,
   ])
 
   useEffect(() => {
     if (
       chapterPresidentCreateLock != null ||
-      schoolExecutiveCreateLock != null
+      schoolExecutiveCreateLock != null ||
+      schoolStaffCreateLock != null
     ) {
       return
     }
 
-    setForm((current) => ({
-      ...current,
-      chapterId: null,
-      schoolId: null,
-    }))
-  }, [chapterPresidentCreateLock, contextGisuId, schoolExecutiveCreateLock])
-
-  useEffect(() => {
-    if (schoolExecutiveCreateLock == null) {
-      return
-    }
-
-    setForm((current) => {
-      let next = applyNoticeSchoolExecutiveChallengerCreateLock({
-        form: current,
-        ...schoolExecutiveCreateLock,
-      })
-
-      if (
-        current.staffEnabled &&
-        current.staffScope !== NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE
-      ) {
-        next = {
-          ...next,
-          staffScope: NOTICE_SCHOOL_EXECUTIVE_STAFF_CREATE_SCOPE,
-        }
-      }
-
-      if (
-        next.gisuMode === current.gisuMode &&
-        next.targetGisuId === current.targetGisuId &&
-        next.orgMode === current.orgMode &&
-        next.chapterId === current.chapterId &&
-        next.schoolId === current.schoolId &&
-        next.staffScope === current.staffScope
-      ) {
-        return current
-      }
-
-      return next
-    })
-  }, [schoolExecutiveCreateLock])
-
-  const schoolStaffPartsRequired = useMemo(
-    () =>
-      isNoticeSchoolStaffContext(adminSession) &&
-      schoolExecutiveCreateLock != null,
-    [adminSession, schoolExecutiveCreateLock],
-  )
-
-  useEffect(() => {
-    setForm((current) => {
-      const nextParts = filterNoticeCreateParts(
-        current.parts,
-        contextGeneration,
-      )
-      if (
-        nextParts.length === current.parts.length &&
-        nextParts.every((part, index) => part === current.parts[index])
-      ) {
-        return current
-      }
-      return { ...current, parts: nextParts }
-    })
-  }, [contextGeneration])
-
+    setForm(resetNoticeCreateOrganization)
+  }, [
+    chapterPresidentCreateLock,
+    chapterPresidentLockedChapterId,
+    contextGisuId,
+    schoolExecutiveCreateLock,
+    schoolExecutiveLockedSchoolId,
+    schoolStaffCreateLock,
+    schoolStaffLockedSchoolId,
+  ])
   const organization = useMemo(() => {
-    const chapters = organizationQuery.data?.chapters ?? []
-    const schools = organizationQuery.data?.schools ?? []
     const gisuOptions = (gisuListQuery.data ?? []).map((gisu) => ({
       value: String(gisu.gisuId),
       label: `${gisu.generation}기`,
     }))
 
-    return { chapters, gisuOptions, schools }
-  }, [
-    gisuListQuery.data,
-    organizationQuery.data?.chapters,
-    organizationQuery.data?.schools,
-  ])
+    return {
+      chapters: organizationLists.chapters,
+      gisuOptions,
+      schools: organizationLists.schools,
+    }
+  }, [gisuListQuery.data, organizationLists])
+
+  const sessionGisuLabel = useMemo(() => {
+    if (session.gisuId == null) {
+      return null
+    }
+    return (
+      organization.gisuOptions.find(
+        (option) => option.value === String(session.gisuId),
+      )?.label ?? null
+    )
+  }, [organization.gisuOptions, session.gisuId])
 
   const summaryLabels = useMemo(() => {
     const gisuLabel =
-      organization.gisuOptions.find(
-        (option) =>
-          form.targetGisuId != null &&
-          option.value === String(form.targetGisuId),
-      )?.label ?? null
+      form.targetGisuId != null
+        ? (organization.gisuOptions.find(
+            (option) => option.value === String(form.targetGisuId),
+          )?.label ?? null)
+        : null
 
     const chapterName =
       organization.chapters.find((chapter) => chapter.id === form.chapterId)
@@ -347,98 +455,114 @@ export function NoticeCreatePage({
       organization.schools.find((school) => school.schoolId === form.schoolId)
         ?.schoolName ?? null
 
-    return { chapterName, gisuLabel, schoolName }
-  }, [form.chapterId, form.schoolId, form.targetGisuId, organization])
+    return {
+      chapterName,
+      chapterPresidentChallengerActive:
+        chapterPresidentCreateLock != null && form.challengerEnabled,
+      centralHqChallengerExpanded: isNoticeCentralHqChallengerTargetExpanded(
+        centralLeadStaffChipRestricted,
+        centralOperatingTeamMember,
+      ),
+      gisuLabel,
+      schoolName,
+      sessionGisuId: session.gisuId,
+    }
+  }, [
+    centralLeadStaffChipRestricted,
+    centralOperatingTeamMember,
+    chapterPresidentCreateLock,
+    form.challengerEnabled,
+    form.chapterId,
+    form.gisuMode,
+    form.schoolId,
+    form.targetGisuId,
+    organization,
+    session.gisuId,
+    sessionGisuLabel,
+  ])
 
   const summary = buildNoticeCreateSummary(form, summaryLabels)
-  const targetSummaryLine = summary.targetLine
+  const recipientSummaryLine = summary.recipientLine
+
+  const normalizeContext = useMemo(
+    () => ({
+      centralAdminStaffChipRestricted,
+      centralEducationTeamMember,
+      centralOperatingTeamMember,
+      centralLeadStaffChipRestricted,
+      chapterPresidentChallengerOnly,
+      chapterPresidentCreateLock,
+      contextGeneration,
+      schoolExecutiveCreateLock,
+      schoolStaffChallengerOnly,
+      schoolStaffCreateLock,
+      noticeCreateSuperAdmin,
+      sessionGisuId: session.gisuId,
+    }),
+    [
+      centralAdminStaffChipRestricted,
+      centralEducationTeamMember,
+      centralOperatingTeamMember,
+      centralLeadStaffChipRestricted,
+      chapterPresidentChallengerOnly,
+      chapterPresidentCreateLock,
+      contextGeneration,
+      noticeCreateSuperAdmin,
+      schoolExecutiveCreateLock,
+      schoolStaffChallengerOnly,
+      schoolStaffCreateLock,
+      session.gisuId,
+    ],
+  )
 
   const patchForm = (patch: Partial<NoticeCreateFormState>) => {
-    setForm((current) => ({ ...current, ...patch }))
+    // 입력이 바뀌면 이전 실패 시도의 진행 상황은 더 이상 유효하지 않다
+    submitProgressRef.current = null
+    setForm((current) =>
+      normalizeNoticeCreateForm({ ...current, ...patch }, normalizeContext),
+    )
     if ("title" in patch || "content" in patch) {
       setShowRequiredFieldErrors(false)
     }
   }
 
-  const dismissLeaveDialog = () => {
-    setLeaveDialogOpen(false)
-    pendingLeaveToRef.current = null
-    if (blocker.status === "blocked") {
-      blocker.reset?.()
+  const navigateToListWithPublishFailureToast = async (
+    progress?: SubmitNoticeCreateProgress | null,
+  ) => {
+    if (progress != null) {
+      submitProgressRef.current = progress
     }
-    restoreNoticeDialogFocus(leaveDialogFocusStore)
-  }
+    writeNoticeCreatePublishProgress(submitProgressRef.current)
 
-  const confirmLeave = () => {
-    setLeaveDialogOpen(false)
-    leaveDialogFocusStore.current = null
-    allowLeaveRef.current = true
-    const pendingTo = pendingLeaveToRef.current
-    pendingLeaveToRef.current = null
-
-    if (pendingTo != null) {
-      void navigate({ to: pendingTo })
-      return
-    }
-
-    blocker.proceed?.()
-  }
-
-  const requestLeave = (to = "/notices") => {
-    if (allowLeaveRef.current || !isDirty) {
-      void navigate({ to })
-      return
-    }
-    captureNoticeDialogFocus(leaveDialogFocusStore)
-    pendingLeaveToRef.current = to
-    setLeaveDialogOpen(true)
-  }
-
-  const dismissPublishDialog = () => {
-    if (isSubmitting) {
-      return
-    }
-    setPublishNetworkError(false)
     setPublishDialogOpen(false)
     restoreNoticeDialogFocus(publishDialogFocusStore)
+    publishDialogFocusStore.current = null
+
+    allowLeave()
+    await navigate({
+      to: "/notices",
+      search: {},
+    })
+
+    showNoticeCreatePublishFailureToast(toast, () => {
+      void navigate({ to: "/notices/new" })
+    })
   }
 
-  const openPublishDialog = () => {
-    if (isSubmitting) {
-      return
-    }
-    setPublishNetworkError(false)
-    captureNoticeDialogFocus(publishDialogFocusStore)
-    setPublishDialogOpen(true)
-  }
-
-  const handlePublishConfirm = async () => {
-    if (isSubmitting) {
-      return
-    }
-
-    setIsSubmitting(true)
-    setPublishNetworkError(false)
-    setShowRequiredFieldErrors(true)
-
-    try {
-      const outcome = await submitNoticeCreate({
-        adminSession,
-        form,
-        session,
-        operationGisuId: contextGisuId,
-        targetGeneration: contextGeneration,
-        voteDraft,
-      })
-
+  const submitMutation = useMutation({
+    mutationFn: submitNoticeCreate,
+    onSuccess: async (outcome, variables) => {
       if (outcome.kind === "success") {
+        submitProgressRef.current = null
+        writeNoticeCreatePublishProgress(null)
         restoreNoticeDialogFocus(publishDialogFocusStore)
         publishDialogFocusStore.current = null
         setPublishDialogOpen(false)
-        allowLeaveRef.current = true
+        allowLeave()
+        showNoticePrimarySuccessToast(toast, NOTICE_PUBLISH_TOAST_MESSAGE)
         await navigate({
           to: "/notices",
-          search: { publishOutcome: "success" },
+          search: {},
         })
         return
       }
@@ -447,7 +571,7 @@ export function NoticeCreatePage({
         setPublishDialogOpen(false)
         restoreNoticeDialogFocus(publishDialogFocusStore)
         const hasTitleOrContentError =
-          !form.title.trim() || !form.content.trim()
+          !variables.form.title.trim() || !variables.form.content.trim()
         if (!hasTitleOrContentError) {
           showNoticeErrorToast(toast, outcome.message)
         }
@@ -457,6 +581,15 @@ export function NoticeCreatePage({
       if (outcome.kind === "forbidden") {
         setPublishDialogOpen(false)
         restoreNoticeDialogFocus(publishDialogFocusStore)
+        if (outcome.progress != null) {
+          submitProgressRef.current = outcome.progress
+          writeNoticeCreatePublishProgress(outcome.progress)
+        }
+        allowLeave()
+        await navigate({
+          to: "/notices",
+          search: {},
+        })
         showNoticeCreateForbiddenToast(
           toast,
           NOTICE_CREATE_FORBIDDEN_TOAST_MESSAGE,
@@ -464,14 +597,54 @@ export function NoticeCreatePage({
         return
       }
 
-      setPublishNetworkError(true)
-    } catch {
-      setPublishDialogOpen(false)
-      restoreNoticeDialogFocus(publishDialogFocusStore)
-      setPublishNetworkError(true)
-    } finally {
-      setIsSubmitting(false)
+      if (outcome.kind === "server_error" || outcome.kind === "network_error") {
+        await navigateToListWithPublishFailureToast(outcome.progress)
+        return
+      }
+    },
+    onError: async () => {
+      await navigateToListWithPublishFailureToast(submitProgressRef.current)
+    },
+  })
+  const isSubmitting = submitMutation.isPending
+
+  const dismissPublishDialog = () => {
+    setPublishDialogOpen(false)
+    restoreNoticeDialogFocus(publishDialogFocusStore)
+  }
+
+  const openPublishDialog = () => {
+    if (chapterPresidentUnresolved) {
+      return
     }
+    if (isSubmitting) {
+      return
+    }
+    captureNoticeDialogFocus(publishDialogFocusStore)
+    setPublishDialogOpen(true)
+  }
+
+  const handlePublishConfirm = () => {
+    if (isSubmitting) {
+      return
+    }
+
+    setPublishDialogOpen(false)
+    restoreNoticeDialogFocus(publishDialogFocusStore)
+    setShowRequiredFieldErrors(true)
+
+    const progress = submitProgressRef.current ?? {}
+    submitProgressRef.current = progress
+
+    submitMutation.mutate({
+      adminSession,
+      form,
+      session,
+      operationGisuId: contextGisuId,
+      targetGeneration: contextGeneration,
+      voteDraft,
+      progress,
+    })
   }
 
   return (
@@ -483,21 +656,35 @@ export function NoticeCreatePage({
         <p className="text-body-3-regular text-neutral-medium-600">
           공지 대상과 내용을 설정하고 게시해요
         </p>
+        {chapterPresidentUnresolved ? (
+          <p className="text-body-3-regular text-status-error-500" role="alert">
+            소속 지부를 확인할 수 없습니다. 관리자에게 문의해 주세요.
+          </p>
+        ) : null}
       </div>
 
       <div className="flex w-full items-start gap-(--umc-spacing-gap-24)">
         <NoticeCreateFormFields
+          centralAdminStaffChipRestricted={centralAdminStaffChipRestricted}
+          centralEducationTeamMember={centralEducationTeamMember}
+          centralOperatingTeamMember={centralOperatingTeamMember}
+          centralLeadStaffChipRestricted={centralLeadStaffChipRestricted}
           centralUnrestrictedCreate={centralUnrestrictedCreate}
           chapterPresidentChallengerOnly={chapterPresidentChallengerOnly}
           chapterPresidentCreateLock={chapterPresidentCreateLock}
           form={form}
           schoolExecutiveCreateLock={schoolExecutiveCreateLock}
+          schoolStaffChallengerOnly={schoolStaffChallengerOnly}
+          schoolStaffCreateLock={schoolStaffCreateLock}
           schoolStaffPartsRequired={schoolStaffPartsRequired}
+          noticeCreateSuperAdmin={noticeCreateSuperAdmin}
           isOrganizationLoading={
             organizationQuery.isLoading || gisuListQuery.isLoading
           }
           onChange={patchForm}
           partOptions={partOptions}
+          sessionGisuId={session.gisuId}
+          sessionGisuLabel={sessionGisuLabel}
           onImageUploadReject={() => {
             showNoticeImageUploadFailureToast(
               toast,
@@ -505,43 +692,32 @@ export function NoticeCreatePage({
             )
           }}
           organization={organization}
-          onVoteAddClick={() => {
-            setVotePanelOpen(true)
-          }}
-          onVoteDeleteClick={() => {
-            setVoteDeleteDialogOpen(true)
-          }}
-          onVoteEditClick={() => {
-            setVotePanelOpen(true)
-          }}
+          onVoteAddClick={openVotePanel}
+          onVoteDeleteClick={openVoteDeleteDialog}
+          onVoteEditClick={openVotePanel}
           showRequiredFieldErrors={showRequiredFieldErrors}
-          targetSummaryLine={targetSummaryLine}
+          recipientSummaryLine={recipientSummaryLine}
           voteDraft={voteDraft}
         />
         <NoticeCreateSummaryPanel
           audienceTags={summary.audienceTags}
-          isSubmitting={isSubmitting}
+          isSubmitting={isSubmitting || chapterPresidentUnresolved}
           onCancel={() => {
             requestLeave("/notices")
           }}
           onPublishClick={openPublishDialog}
           showMustRead={form.mustRead}
           showNotification={form.sendNotification}
+          recipientLine={summary.recipientLine}
           staffScopeLabel={summary.staffScopeLabel}
-          targetLine={summary.targetLine}
         />
       </div>
 
-      {publishDialogOpen || isSubmitting ? (
-        <NoticeDialogDimmed intensity="medium" />
-      ) : null}
       <Dialog
         cancelLabel="돌아가기"
-        className={
-          isSubmitting ? "notice-create-publish-dialog--submitting" : undefined
-        }
+        className="notice-create-publish-dialog"
         color="brand"
-        confirmLabel={isSubmitting ? "게시 중..." : "게시하기"}
+        confirmLabel="게시하기"
         description={
           <>
             등록하면 챌린저 앱에 바로 보이고, 이미 전송된 푸시 알림은 <br />
@@ -550,51 +726,31 @@ export function NoticeCreatePage({
         }
         onCancel={dismissPublishDialog}
         onConfirm={() => {
-          void handlePublishConfirm()
+          handlePublishConfirm()
         }}
         onOpenChange={(open) => {
-          if (isSubmitting) {
-            return
-          }
           if (!open) {
-            setPublishNetworkError(false)
             restoreNoticeDialogFocus(publishDialogFocusStore)
           }
           setPublishDialogOpen(open)
         }}
-        open={publishDialogOpen || isSubmitting}
+        open={publishDialogOpen}
         title="공지를 올릴까요?"
-      >
-        {publishNetworkError ? (
-          <NoticeCreatePublishDialogErrorToast
-            message={NOTICE_CREATE_PUBLISH_NETWORK_ERROR_MESSAGE}
-          />
-        ) : null}
-      </Dialog>
+      />
 
       <NoticeCreateVotePanel
         initialDraft={voteDraft ?? undefined}
-        onClose={() => {
-          setVotePanelOpen(false)
-        }}
-        onCreate={(draft) => {
-          setVoteDraft(draft)
-          setVotePanelOpen(false)
-        }}
+        onClose={closeVotePanel}
+        onCreate={saveVoteDraft}
         open={votePanelOpen}
       />
 
-      {voteDeleteDialogOpen ? <NoticeDialogDimmed intensity="medium" /> : null}
       <NoticeVoteDeleteDialog
-        onConfirm={() => {
-          setVoteDraft(null)
-          setVoteDeleteDialogOpen(false)
-        }}
+        onConfirm={clearVoteDraft}
         onOpenChange={setVoteDeleteDialogOpen}
         open={voteDeleteDialogOpen}
       />
 
-      {leaveDialogOpen ? <NoticeDialogDimmed intensity="medium" /> : null}
       <Dialog
         cancelLabel="계속 작성"
         color="brand"

@@ -3,13 +3,19 @@ import { PeoplePictogram } from "@umc-product/icons"
 import { ContextSwitcher, SideNavigation } from "@umc-product/react"
 import { useMemo, useState } from "react"
 
-import { canCreateNotice } from "@/features/notices/model/notice-session"
+import { canCreateNotice } from "@/features/notices"
 
 import { type AdminSection, getSideNavItems, getSideNavTitle } from "./nav"
 
 import type { RoleViewOption } from "./role-view"
 
 const adminRouteApi = getRouteApi("/_admin")
+
+/**
+ * 사이드바 상단 역할 View 스위처 표시 여부.
+ * false면 UI만 숨기고, AdminShell의 viewOptions/viewValue 로직은 유지한다.
+ */
+const ROLE_VIEW_SWITCHER_VISIBLE = false
 
 type AdminSideNavProps = {
   currentPath: string
@@ -52,7 +58,9 @@ export function AdminSideNav({
       currentPath={currentPath}
       items={sideNavItems}
       slot={
-        viewValue == null || viewOptions.length === 0 ? undefined : (
+        !ROLE_VIEW_SWITCHER_VISIBLE ||
+        viewValue == null ||
+        viewOptions.length === 0 ? undefined : (
           <ContextSwitcher
             key={switcherMountKey}
             className="w-full"

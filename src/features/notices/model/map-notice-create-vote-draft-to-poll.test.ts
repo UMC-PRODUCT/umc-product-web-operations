@@ -20,6 +20,7 @@ describe("mapNoticeCreateVoteDraftToPoll", () => {
     const poll = mapNoticeCreateVoteDraftToPoll(draft)
 
     expect(poll.title).toBe("기수 MT 날짜")
+    expect(poll.isAnonymous).toBe(true)
     expect(poll.settingsLabel).toBe("복수선택 · 익명투표")
     expect(poll.status).toBe("in_progress")
     expect(poll.participantCount).toBe(0)

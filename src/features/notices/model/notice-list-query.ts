@@ -1,14 +1,22 @@
 import { queryOptions } from "@tanstack/react-query"
 
-import { fetchGisuList } from "@/shared/api/gisu-list"
+import {
+  buildGisuGenerationLookup,
+  gisuListQueryOptions,
+} from "@/entities/gisu"
+import {
+  gisuOrganizationQueryOptions,
+  toOrganizationLists,
+} from "@/entities/organization"
 
 import { listNotices, searchNotices } from "../api/notices-query.api"
 import {
-  applyChallengerNoticeListClientFilters,
-  applyStaffNoticeListClientFilters,
   buildNoticeListRequest,
+  filterStaffNoticeSummariesByAllSchoolsTarget,
+  filterStaffNoticeSummariesByRecipient,
   normalizeNoticeListFiltersForApi,
   NOTICE_LIST_PAGE_SIZE,
+  paginateNoticeListSummaries,
   resolveNoticeListNoticeTab,
 } from "./build-notice-list-params"
 import { buildNoticeOrganizationNameLookup } from "./map-gisu-organization"
@@ -17,10 +25,26 @@ import {
   isNoticeForbiddenError,
   isNoticeNetworkError,
 } from "./notice-api-error"
-import { buildGisuGenerationLookup } from "./notice-gisu-generation"
-import { fetchNoticeListOrganizationOptions } from "./notice-list-organization-query"
+import {
+  type ChallengerListScopeFilters,
+  challengerListScopeNeedsClientAndFilter,
+  filterChallengerNoticeSummariesByScope,
+  prepareNoticeListRequestForChallengerClientFilter,
+  shouldStripPartFromChallengerListRequest,
+} from "./notice-challenger-list-scope-filter"
+import {
+  type ChapterPresidentChallengerListScope,
+  filterChallengerNoticeSummariesForChapterPresident,
+  filterStaffNoticeSummariesForChapterPresident,
+  filterStaffNoticeSummariesForChapterPresidentRecipient,
+} from "./notice-chapter-president-access"
+import { noticeKeys } from "./notice-keys"
+import { canAccessStaffNoticeTab } from "./notice-notice-tab"
+import { NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS } from "./notice-scope-stage"
 
 import type { QueryClient } from "@tanstack/react-query"
+
+import type { GisuListItem } from "@/entities/gisu"
 
 import type { GetNoticeSummaryResponse } from "../api/notice-api.types"
 import type { NoticeListRequest } from "./build-notice-list-params"
@@ -41,19 +65,12 @@ function mapNoticeSummaryForListPage(
   listFiltersActive: boolean,
 ) {
   const notice = mapNoticeSummaryToNotice(summary, context)
-  const cacheKey = noticeTargetLabelCacheKey(gisuId, notice.id)
 
   if (!listFiltersActive) {
+    const cacheKey = noticeTargetLabelCacheKey(gisuId, notice.id)
     noticeListTargetLabelByKey.set(cacheKey, notice.target)
-    return notice
   }
 
-  const cachedTarget = noticeListTargetLabelByKey.get(cacheKey)
-  if (cachedTarget != null) {
-    return { ...notice, target: cachedTarget }
-  }
-
-  noticeListTargetLabelByKey.set(cacheKey, notice.target)
   return notice
 }
 
@@ -68,21 +85,6 @@ export type NoticeListQueryResult =
   | { kind: "network_error" }
   | { kind: "missing_gisu" }
 
-function needsNoticeListClientSidePagination(
-  audience: NoticeAudience,
-  apiFilters: ReturnType<typeof normalizeNoticeListFiltersForApi>,
-): boolean {
-  if (audience === "challenger") {
-    return (
-      apiFilters.chapterScope != null ||
-      apiFilters.schoolScope != null ||
-      apiFilters.part != null
-    )
-  }
-
-  return apiFilters.staffRecipient != null || apiFilters.scopeStage != null
-}
-
 async function fetchNoticeListSummariesPage(
   request: NoticeListRequest,
   page: number,
@@ -94,45 +96,12 @@ async function fetchNoticeListSummariesPage(
   return listNotices({ ...request.params, page })
 }
 
-async function fetchAllNoticeListSummaries(
-  request: NoticeListRequest,
-): Promise<GetNoticeSummaryResponse[]> {
-  const firstPage = await fetchNoticeListSummariesPage(request, 0)
-  const summaries = [...firstPage.content]
-  const totalPages = Number(firstPage.totalPages) || 1
-
-  for (let page = 1; page < totalPages; page++) {
-    const nextPage = await fetchNoticeListSummariesPage(request, page)
-    summaries.push(...nextPage.content)
-  }
-
-  return summaries
-}
-
-function paginateNoticeListSummaries(
-  content: GetNoticeSummaryResponse[],
-  page: number,
-): {
-  pageContent: GetNoticeSummaryResponse[]
-  totalElements: number
-  totalPages: number
-} {
-  const totalElements = content.length
-  const totalPages =
-    totalElements > 0 ? Math.ceil(totalElements / NOTICE_LIST_PAGE_SIZE) : 0
-  const start = page * NOTICE_LIST_PAGE_SIZE
-
-  return {
-    pageContent: content.slice(start, start + NOTICE_LIST_PAGE_SIZE),
-    totalElements,
-    totalPages,
-  }
-}
-
 export function noticeListQueryKey(input: {
   audience: NoticeAudience
   filters: NoticeListQueryFilterFields
   page: number
+  chapterPresidentChallengerListScope?: ChapterPresidentChallengerListScope | null
+  chapterPresidentStaffListActive?: boolean
   session: Pick<
     NoticeOperatorSession,
     "gisuId" | "id" | "isSuperAdmin" | "roleTypes"
@@ -144,9 +113,7 @@ export function noticeListQueryKey(input: {
   })
   const noticeTab = resolveNoticeListNoticeTab(input.audience, input.session)
 
-  return [
-    "notices",
-    "list",
+  return noticeKeys.list([
     input.session.id,
     input.session.gisuId,
     input.audience,
@@ -159,15 +126,25 @@ export function noticeListQueryKey(input: {
     apiFilters.scopeStage,
     apiFilters.scope,
     apiFilters.staffRecipient,
-  ] as const
+    input.filters.scopeStage === NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS,
+    input.chapterPresidentChallengerListScope?.chapterId ?? null,
+    input.chapterPresidentStaffListActive === true,
+  ])
 }
 
 export async function fetchNoticeListPage(input: {
   audience: NoticeAudience
   filters: NoticeListQueryFilterFields
   page: number
+  chapterPresidentChallengerListScope?: ChapterPresidentChallengerListScope | null
+  chapterPresidentStaffListActive?: boolean
+  queryClient: QueryClient
   session: NoticeOperatorSession
 }): Promise<NoticeListQueryResult> {
+  if (input.audience === "staff" && !canAccessStaffNoticeTab(input.session)) {
+    return { kind: "forbidden" }
+  }
+
   const request = buildNoticeListRequest({
     audience: input.audience,
     filters: input.filters,
@@ -182,47 +159,155 @@ export async function fetchNoticeListPage(input: {
     audience: input.audience,
     filters: input.filters,
   })
-  const useClientSidePagination = needsNoticeListClientSidePagination(
-    input.audience,
-    apiFilters,
-  )
+  const listFiltersActive =
+    request.params.chapterId != null ||
+    request.params.schoolId != null ||
+    request.params.part != null ||
+    apiFilters.staffRecipient != null
 
   try {
-    const listRequest = useClientSidePagination
-      ? buildNoticeListRequest({
-          audience: input.audience,
-          filters: input.filters,
-          page: 0,
-          session: input.session,
-        })
-      : request
-
-    if (!listRequest) {
+    const sessionGisuId = input.session.gisuId
+    if (sessionGisuId == null) {
       return { kind: "missing_gisu" }
     }
 
-    const [page, gisuList, organization] = await Promise.all([
-      useClientSidePagination
-        ? fetchAllNoticeListSummaries(listRequest).then((summaries) => ({
-            content: summaries,
-            totalElements: summaries.length,
-            totalPages: 1,
-          }))
-        : fetchNoticeListSummariesPage(listRequest, input.page),
-      fetchGisuList().catch(
-        () => [] as Awaited<ReturnType<typeof fetchGisuList>>,
-      ),
-      fetchNoticeListOrganizationOptions(input.session.gisuId).catch(
-        () =>
-          ({
-            chapters: [],
-            schools: [],
-            schoolsByChapterId: new Map(),
-          }) satisfies Awaited<
-            ReturnType<typeof fetchNoticeListOrganizationOptions>
-          >,
-      ),
+    const staffRecipientClientFilter =
+      input.audience === "staff" && input.filters.staffRecipient != null
+    const allSchoolsTargetClientFilter =
+      input.audience === "staff" &&
+      input.filters.scopeStage === NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS
+    const challengerListScope: ChallengerListScopeFilters = {
+      chapterId: request.params.chapterId ?? null,
+      schoolId: request.params.schoolId ?? null,
+      part: request.params.part ?? null,
+    }
+    const chapterPresidentChallengerViewFilter =
+      input.audience === "challenger" &&
+      input.chapterPresidentChallengerListScope != null
+    const chapterPresidentStaffListActive =
+      input.audience === "staff" &&
+      input.chapterPresidentStaffListActive === true
+    const chapterPresidentStaffViewFilter = chapterPresidentStaffListActive
+    const challengerScopeClientFilter =
+      input.audience === "challenger" &&
+      challengerListScopeNeedsClientAndFilter(challengerListScope) &&
+      (!chapterPresidentChallengerViewFilter ||
+        shouldStripPartFromChallengerListRequest(challengerListScope))
+    const needsFullListClientFilter =
+      staffRecipientClientFilter ||
+      allSchoolsTargetClientFilter ||
+      challengerScopeClientFilter ||
+      chapterPresidentChallengerViewFilter ||
+      chapterPresidentStaffViewFilter
+
+    const [gisuList, organizationGisu] = await Promise.all([
+      input.queryClient
+        .ensureQueryData(gisuListQueryOptions())
+        .catch((): GisuListItem[] => []),
+      input.queryClient
+        .ensureQueryData(gisuOrganizationQueryOptions(sessionGisuId))
+        .catch(() => null),
     ])
+
+    let content: GetNoticeSummaryResponse[] = []
+    let totalElements = 0
+    let totalPages = 0
+
+    const challengerScopeForFilter: ChallengerListScopeFilters = {
+      ...challengerListScope,
+      chapterSchoolIds:
+        challengerListScope.chapterId != null && organizationGisu != null
+          ? (
+              toOrganizationLists(organizationGisu).schoolsByChapterId.get(
+                challengerListScope.chapterId,
+              ) ?? []
+            ).map((school) => school.schoolId)
+          : undefined,
+    }
+
+    const listRequestForFetch =
+      input.audience === "challenger" &&
+      needsFullListClientFilter &&
+      shouldStripPartFromChallengerListRequest(challengerListScope)
+        ? prepareNoticeListRequestForChallengerClientFilter(
+            request,
+            challengerListScope,
+          )
+        : request
+
+    if (needsFullListClientFilter) {
+      const allSummaries: GetNoticeSummaryResponse[] = []
+      let serverPage = 0
+      let serverTotalPages = 1
+
+      do {
+        const pageResult = await fetchNoticeListSummariesPage(
+          listRequestForFetch,
+          serverPage,
+        )
+        allSummaries.push(...pageResult.content)
+        serverTotalPages =
+          Number(pageResult.totalPages) ||
+          (Number(pageResult.totalElements) > 0 ? 1 : 0)
+        serverPage += 1
+      } while (serverPage < serverTotalPages)
+
+      let filtered = allSummaries
+      if (chapterPresidentStaffViewFilter) {
+        filtered =
+          staffRecipientClientFilter && input.filters.staffRecipient != null
+            ? filterStaffNoticeSummariesForChapterPresidentRecipient(
+                filtered,
+                input.filters.staffRecipient,
+              )
+            : filterStaffNoticeSummariesForChapterPresident(filtered)
+      } else if (
+        staffRecipientClientFilter &&
+        input.filters.staffRecipient != null
+      ) {
+        filtered = filterStaffNoticeSummariesByRecipient(
+          filtered,
+          input.filters.staffRecipient,
+        )
+      }
+      if (allSchoolsTargetClientFilter) {
+        filtered = filterStaffNoticeSummariesByAllSchoolsTarget(filtered)
+      }
+      if (
+        chapterPresidentChallengerViewFilter &&
+        input.chapterPresidentChallengerListScope != null
+      ) {
+        filtered = filterChallengerNoticeSummariesForChapterPresident(
+          filtered,
+          input.chapterPresidentChallengerListScope,
+          challengerScopeForFilter,
+        )
+      } else if (challengerScopeClientFilter) {
+        filtered = filterChallengerNoticeSummariesByScope(
+          filtered,
+          challengerScopeForFilter,
+        )
+      }
+      const paginated = paginateNoticeListSummaries(
+        filtered,
+        input.page,
+        NOTICE_LIST_PAGE_SIZE,
+      )
+      content = paginated.content
+      totalElements = paginated.totalElements
+      totalPages = paginated.totalPages
+    } else {
+      const page = await fetchNoticeListSummariesPage(request, input.page)
+      content = page.content
+      totalElements = Number(page.totalElements) || 0
+      totalPages =
+        Number(page.totalPages) ||
+        (totalElements > 0
+          ? Math.ceil(totalElements / NOTICE_LIST_PAGE_SIZE)
+          : 0)
+    }
+
+    const organization = toOrganizationLists(organizationGisu)
     const gisuGenerationById = buildGisuGenerationLookup(gisuList)
     const { chapterNameById, schoolNameById } =
       buildNoticeOrganizationNameLookup(organization)
@@ -232,37 +317,18 @@ export async function fetchNoticeListPage(input: {
       schoolNameById,
     }
 
-    let content = page.content
-    if (input.audience === "staff") {
-      content = applyStaffNoticeListClientFilters(content, apiFilters)
-    } else {
-      content = applyChallengerNoticeListClientFilters(content, apiFilters)
-    }
-
-    let totalElements = Number(page.totalElements) || 0
-    let totalPages =
-      Number(page.totalPages) ||
-      (totalElements > 0 ? Math.ceil(totalElements / NOTICE_LIST_PAGE_SIZE) : 0)
-
-    if (useClientSidePagination) {
-      const paginated = paginateNoticeListSummaries(content, input.page)
-      content = paginated.pageContent
-      totalElements = paginated.totalElements
-      totalPages = paginated.totalPages
-    }
-
-    const gisuId = input.session.gisuId!
+    const notices = content.map((summary) =>
+      mapNoticeSummaryForListPage(
+        summary,
+        targetDisplayContext,
+        sessionGisuId,
+        listFiltersActive,
+      ),
+    )
 
     return {
       kind: "success",
-      notices: content.map((summary) =>
-        mapNoticeSummaryForListPage(
-          summary,
-          targetDisplayContext,
-          gisuId,
-          useClientSidePagination,
-        ),
-      ),
+      notices,
       totalElements,
       totalPages,
     }
@@ -281,11 +347,14 @@ export function noticeListQueryOptions(input: {
   audience: NoticeAudience
   filters: NoticeListQueryFilterFields
   page: number
+  chapterPresidentChallengerListScope?: ChapterPresidentChallengerListScope | null
+  chapterPresidentStaffListActive?: boolean
   session: NoticeOperatorSession
 }) {
   return queryOptions({
     queryKey: noticeListQueryKey(input),
-    queryFn: () => fetchNoticeListPage(input),
+    queryFn: ({ client }) =>
+      fetchNoticeListPage({ ...input, queryClient: client }),
   })
 }
 
@@ -296,7 +365,7 @@ export function syncNoticeViewCountInListCaches(
   views: number,
 ) {
   queryClient.setQueriesData<NoticeListQueryResult>(
-    { queryKey: ["notices", "list"] },
+    { queryKey: noticeKeys.lists() },
     (cached) => {
       if (!cached || cached.kind !== "success") {
         return cached
@@ -324,5 +393,5 @@ export function syncNoticeViewCountInListCaches(
     },
   )
 
-  void queryClient.invalidateQueries({ queryKey: ["notices", "list"] })
+  void queryClient.invalidateQueries({ queryKey: noticeKeys.lists() })
 }

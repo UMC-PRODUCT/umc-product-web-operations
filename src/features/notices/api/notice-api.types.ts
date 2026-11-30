@@ -1,17 +1,13 @@
-export type NoticeTab =
-  "CHALLENGER" | "CENTRAL_MEMBER" | "SCHOOL_CORE" | "SCHOOL_PART_LEADER"
+import type { MemberPart } from "@/entities/member"
 
-export type NoticePart =
-  | "PLAN"
-  | "DESIGN"
-  | "WEB"
-  | "ANDROID"
-  | "IOS"
-  | "NODEJS"
-  | "SPRINGBOOT"
-  | "ADMIN"
-  | "WEB_PRODUCT_ENGINEER"
-  | "MOBILE_PRODUCT_ENGINEER"
+export type NoticeTab =
+  | "CHALLENGER"
+  | "ALL_STAFF"
+  | "CENTRAL_MEMBER"
+  | "SCHOOL_CORE"
+  | "SCHOOL_PART_LEADER"
+
+export type NoticePart = MemberPart
 
 export type NoticeAuthorInfo = {
   gisuId?: number
@@ -75,10 +71,21 @@ export type NoticeLinkInfo = {
   url: string
 }
 
+export type VoteOptionSelectedMemberInfo = {
+  challengerId?: number
+  chapterName?: string | null
+  memberId?: number
+  name?: string | null
+  nickname?: string | null
+  part?: NoticePart | null
+  schoolName?: string | null
+}
+
 export type VoteOptionInfo = {
   content: string
   optionId: number
   selectedMemberIds?: number[]
+  selectedMembers?: VoteOptionSelectedMemberInfo[]
   voteCount: number
   voteRate: number
 }
@@ -107,6 +114,7 @@ export type GetNoticeDetailResponse = {
   images: NoticeImageInfo[]
   links: NoticeLinkInfo[]
   mustRead: boolean
+  shouldNotify?: boolean
   targetInfo?: NoticeTargetInfo | null
   title: string
   updatedAt: string
@@ -218,4 +226,23 @@ export type AddNoticeVoteRequest = {
 export type AddNoticeVoteResponse = {
   noticeVoteId: number
   voteId: number
+}
+
+/**기명 투표 선택지별 참여자 */
+export type NoticeVoteParticipantInfo = {
+  memberId: number
+  name?: string | null
+  nickname?: string | null
+  organizationName?: string | null
+  profileImageUrl?: string | null
+}
+
+export type NoticeVoteParticipantsOption = {
+  content: string
+  optionId: number
+  participants: NoticeVoteParticipantInfo[]
+}
+
+export type GetNoticeVoteParticipantsResponse = {
+  options: NoticeVoteParticipantsOption[]
 }

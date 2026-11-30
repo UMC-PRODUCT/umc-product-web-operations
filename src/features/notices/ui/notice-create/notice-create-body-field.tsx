@@ -1,14 +1,21 @@
 import { Field, TextArea, TextFieldBoxField } from "@umc-product/react"
-import { useCallback, useRef } from "react"
+import { useCallback, useRef, useState } from "react"
 
 import { cn } from "@/shared/lib/cn"
 
 import {
+  applyNoticeContentHighlightColor,
   applyNoticeContentMarkdownFormat,
+  applyNoticeContentTextStyle,
+  getNoticeContentHighlightAtIndex,
+  getNoticeContentTextStyleAtIndex,
+  type NoticeContentHighlightColor,
   type NoticeContentMarkdownFormat,
+  type NoticeContentTextStyle,
 } from "../../model/notice-content-markdown"
 import { NOTICE_CREATE_CONTENT_MAX_LENGTH } from "../../model/notice-create-form"
 import { NoticeCreateContentToolbar } from "./notice-create-content-toolbar"
+import { useNoticeBodyFieldUndo } from "./use-notice-body-field-undo"
 
 const BODY_FIELD_MIN_HEIGHT_PX = 214
 const BODY_FIELD_MAX_HEIGHT_PX = 640
@@ -70,6 +77,64 @@ export function NoticeCreateBodyField({
   value,
 }: NoticeCreateBodyFieldProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [textStyleAtCaret, setTextStyleAtCaret] =
+    useState<NoticeContentTextStyle>("body")
+  const [highlightAtCaret, setHighlightAtCaret] =
+    useState<NoticeContentHighlightColor>("none")
+
+  const syncToolbarFromCaret = useCallback(
+    (content?: string) => {
+      const textarea = textareaRef.current
+      if (!textarea) {
+        return
+      }
+
+      const resolvedContent = content ?? value
+      const caretIndex = textarea.selectionStart
+      setTextStyleAtCaret(
+        getNoticeContentTextStyleAtIndex(resolvedContent, caretIndex),
+      )
+      setHighlightAtCaret(
+        getNoticeContentHighlightAtIndex(resolvedContent, caretIndex),
+      )
+    },
+    [value],
+  )
+
+  const { commitChange, onTextareaKeyDown } = useNoticeBodyFieldUndo({
+    onAfterHistoryApply: (entry) => {
+      syncToolbarFromCaret(entry.value)
+    },
+    onChange,
+    textareaRef,
+    value,
+  })
+
+  const applyMarkdownEdit = useCallback(
+    (result: {
+      selectionEnd: number
+      selectionStart: number
+      value: string
+    }) => {
+      const textarea = textareaRef.current
+      if (!textarea) {
+        return
+      }
+
+      if (result.value.length > NOTICE_CREATE_CONTENT_MAX_LENGTH) {
+        return
+      }
+
+      commitChange(result.value)
+
+      requestAnimationFrame(() => {
+        textarea.focus()
+        textarea.setSelectionRange(result.selectionStart, result.selectionEnd)
+        syncToolbarFromCaret(result.value)
+      })
+    },
+    [commitChange, syncToolbarFromCaret],
+  )
 
   const applyFormat = useCallback(
     (format: NoticeContentMarkdownFormat) => {
@@ -78,25 +143,54 @@ export function NoticeCreateBodyField({
         return
       }
 
-      const result = applyNoticeContentMarkdownFormat(
-        value,
-        textarea.selectionStart,
-        textarea.selectionEnd,
-        format,
+      applyMarkdownEdit(
+        applyNoticeContentMarkdownFormat(
+          value,
+          textarea.selectionStart,
+          textarea.selectionEnd,
+          format,
+        ),
       )
+    },
+    [applyMarkdownEdit, value],
+  )
 
-      if (result.value.length > NOTICE_CREATE_CONTENT_MAX_LENGTH) {
+  const applyTextStyle = useCallback(
+    (style: NoticeContentTextStyle) => {
+      const textarea = textareaRef.current
+      if (!textarea) {
         return
       }
 
-      onChange(result.value)
-
-      requestAnimationFrame(() => {
-        textarea.focus()
-        textarea.setSelectionRange(result.selectionStart, result.selectionEnd)
-      })
+      applyMarkdownEdit(
+        applyNoticeContentTextStyle(
+          value,
+          textarea.selectionStart,
+          textarea.selectionEnd,
+          style,
+        ),
+      )
     },
-    [onChange, value],
+    [applyMarkdownEdit, value],
+  )
+
+  const applyHighlight = useCallback(
+    (color: NoticeContentHighlightColor) => {
+      const textarea = textareaRef.current
+      if (!textarea) {
+        return
+      }
+
+      applyMarkdownEdit(
+        applyNoticeContentHighlightColor(
+          value,
+          textarea.selectionStart,
+          textarea.selectionEnd,
+          color,
+        ),
+      )
+    },
+    [applyMarkdownEdit, value],
   )
 
   return (
@@ -120,11 +214,13 @@ export function NoticeCreateBodyField({
           minHeight: BODY_FIELD_MIN_HEIGHT_PX,
         }}
       >
-        <div className="flex w-full shrink-0 flex-col gap-(--umc-spacing-gap-8)">
-          <NoticeCreateContentToolbar onFormat={applyFormat} />
-          <div
-            aria-hidden
-            className="border-neutral-weak-200 w-full border-t"
+        <div className="flex w-full shrink-0 flex-col">
+          <NoticeCreateContentToolbar
+            highlightAtCaret={highlightAtCaret}
+            onFormat={applyFormat}
+            onHighlight={applyHighlight}
+            onTextStyle={applyTextStyle}
+            textStyleAtCaret={textStyleAtCaret}
           />
         </div>
 
@@ -137,7 +233,18 @@ export function NoticeCreateBodyField({
             className={NESTED_TEXT_AREA_CLASS}
             maxLength={NOTICE_CREATE_CONTENT_MAX_LENGTH}
             onChange={(event) => {
-              onChange(event.target.value)
+              commitChange(event.target.value)
+              syncToolbarFromCaret(event.target.value)
+            }}
+            onKeyDown={onTextareaKeyDown}
+            onClick={() => {
+              syncToolbarFromCaret()
+            }}
+            onKeyUp={() => {
+              syncToolbarFromCaret()
+            }}
+            onSelect={() => {
+              syncToolbarFromCaret()
             }}
             placeholder="본문을 입력하세요"
             ref={textareaRef}

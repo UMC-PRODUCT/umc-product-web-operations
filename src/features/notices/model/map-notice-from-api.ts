@@ -1,22 +1,24 @@
 import {
+  formatGisuGenerationLabel,
+  type GisuGenerationLookup,
+} from "@/entities/gisu"
+
+import {
   formatNoticeDetailDateTime,
   formatNoticeListDate,
   formatNoticeVotePeriod,
 } from "./format-notice-date"
-import { NOTICE_CREATE_STAFF_SCOPE_OPTIONS } from "./notice-create-form"
-import {
-  formatGisuGenerationLabel,
-  type GisuGenerationLookup,
-} from "./notice-gisu-generation"
+import { toNoticeVoteOptionVoter } from "./format-notice-vote-option-voter"
 import { NOTICE_PART_LABELS } from "./notice-part-options"
 import { recomputePollPercents } from "./notice-poll-vote"
+import { resolveStaffRecipientDisplayLabel } from "./notice-staff-recipient-display"
+import { parseNoticeMemberId } from "./notice-viewer"
 import { resolveNoticeVoteUiStatus } from "./resolve-notice-vote-ui-status"
 
 import type {
   GetNoticeDetailResponse,
   GetNoticeSummaryResponse,
   NoticeAuthorInfo,
-  NoticeTab,
   NoticeTargetInfo,
 } from "../api/notice-api.types"
 import type { NoticeDetail, NoticePoll } from "./notice-detail.types"
@@ -70,17 +72,6 @@ function formatAuthorDisplay(
   }
 
   return `${baseName} · ${roleParts.join(" · ")}`
-}
-
-function formatStaffRecipientLabel(tab: NoticeTab | undefined): string | null {
-  if (tab == null || tab === "CHALLENGER") {
-    return null
-  }
-
-  return (
-    NOTICE_CREATE_STAFF_SCOPE_OPTIONS.find((option) => option.value === tab)
-      ?.label ?? null
-  )
 }
 
 function formatTargetGisuLabel(
@@ -147,9 +138,7 @@ export function formatTargetDisplay(
   const partsLabel = formatTargetPartsLabel(targetInfo)
 
   if (targetInfo.targetNoticeTab !== "CHALLENGER") {
-    const staffRecipientLabel = formatStaffRecipientLabel(
-      targetInfo.targetNoticeTab,
-    )
+    const staffRecipientLabel = resolveStaffRecipientDisplayLabel(targetInfo)
     return [gisuLabel, staffRecipientLabel, schoolLabel, partsLabel]
       .filter((segment): segment is string => segment != null && segment !== "")
       .join(" · ")
@@ -184,19 +173,27 @@ export function mapNoticeVoteInfoToPoll(
   const selectedIds = new Set(vote.mySelectedOptionIds ?? [])
 
   const options = recomputePollPercents(
-    vote.options.map((option) => ({
-      id: String(option.optionId),
-      isSelected: selectedIds.has(option.optionId),
-      label: option.content,
-      progressPercent: 0,
-      voteCount: Number(option.voteCount) || 0,
-    })),
+    vote.options.map((option) => {
+      const voters = option.selectedMembers?.map((member, memberIndex) =>
+        toNoticeVoteOptionVoter(member, memberIndex),
+      )
+
+      return {
+        id: String(option.optionId),
+        isSelected: selectedIds.has(option.optionId),
+        label: option.content,
+        progressPercent: 0,
+        voteCount: Number(option.voteCount) || 0,
+        ...(voters != null && voters.length > 0 ? { voters } : {}),
+      }
+    }),
   )
 
   return {
     id: String(vote.voteId),
     options,
     participantCount: Number(vote.totalParticipants) || 0,
+    isAnonymous: vote.isAnonymous,
     periodLabel: formatNoticeVotePeriod(vote.startsAt, vote.endsAtExclusive),
     settingsLabel: settings.join(" · "),
     status: resolveNoticeVoteUiStatus(vote),
@@ -216,7 +213,9 @@ export function mapNoticeSummaryToNotice(
   summary: GetNoticeSummaryResponse,
   context?: NoticeTargetDisplayContext,
 ): Notice {
-  const authorMemberId = summary.authorMemberId ?? summary.author?.memberId
+  const authorMemberId =
+    parseNoticeMemberId(summary.authorMemberId) ??
+    parseNoticeMemberId(summary.author?.memberId)
 
   return {
     id: String(summary.id),
@@ -233,6 +232,18 @@ export function mapNoticeSummaryToNotice(
     hasLinks: summary.hasLinks,
     hasVote: summary.hasVote,
   }
+}
+
+function isNoticeUpdatedAfterCreate(
+  createdAt: string,
+  updatedAt: string,
+): boolean {
+  const createdMs = Date.parse(createdAt)
+  const updatedMs = Date.parse(updatedAt)
+  if (Number.isNaN(createdMs) || Number.isNaN(updatedMs)) {
+    return false
+  }
+  return updatedMs > createdMs
 }
 
 export function mapNoticeDetailResponse(
@@ -263,7 +274,6 @@ export function mapNoticeDetailResponse(
   const sortedLinks = [...detail.links].sort(
     (left, right) => left.displayOrder - right.displayOrder,
   )
-  const firstLink = sortedLinks[0]
 
   return {
     ...summary,
@@ -278,15 +288,17 @@ export function mapNoticeDetailResponse(
       id: String(image.id),
       src: image.url,
     })),
-    link: firstLink
-      ? {
-          id: String(firstLink.id),
-          title: linkTitleFromUrl(firstLink.url),
-          url: firstLink.url,
-        }
-      : undefined,
+    links: sortedLinks.map((link) => ({
+      id: String(link.id),
+      title: linkTitleFromUrl(link.url),
+      url: link.url,
+    })),
     poll: detail.vote ? mapNoticeVoteInfoToPoll(detail.vote) : undefined,
     targetDisplay: formatTargetDisplay(detail.targetInfo, context),
+    hasBeenUpdated: isNoticeUpdatedAfterCreate(
+      detail.createdAt,
+      detail.updatedAt,
+    ),
     updatedAt: formatNoticeDetailDateTime(detail.updatedAt),
   }
 }

@@ -1,28 +1,28 @@
 import { SearchField, Select } from "@umc-product/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value"
 
-import { NOTICE_CREATE_STAFF_SCOPE_OPTIONS } from "../model/notice-create-form"
+import { isNoticeListStaffScopeTargetDisabled } from "../model/notice-create-staff-scope"
 import {
   isNoticeListFilterAllValue,
   NOTICE_LIST_FILTER_ALL,
 } from "../model/notice-list-filter-all"
+import { buildNoticeListStaffRecipientSelectOptions } from "../model/notice-list-staff-recipient-filter-options"
+import { buildNoticeListStaffScopeStageSelectOptions } from "../model/notice-list-staff-scope-stage-filter-options"
 import {
   encodeChapterScope,
   encodeSchoolScope,
   parseNoticeScopeFilter,
 } from "../model/notice-scope-filter"
-import {
-  isStaffCentralNoticeTab,
-  STAFF_NOTICE_LIST_SCOPE_STAGE_OPTIONS,
-} from "../model/notice-staff-target-rules"
+import { NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS } from "../model/notice-scope-stage"
 import { NOTICE_FILTER_SELECT_TYPO_CLASS } from "./constants"
 
 import type { NoticePart } from "../api/notice-api.types"
+import type { NoticeListFilterFields } from "../model/normalize-notice-list-filters"
 import type { NoticeCreateStaffScope } from "../model/notice-create-form"
 import type { NoticeCreatePartOption } from "../model/notice-create-part-options"
-import type { NoticeScopeStage } from "../model/notice-scope-stage"
+import type { NoticeListScopeStage } from "../model/notice-scope-stage"
 import type { NoticeListFilters } from "../model/types"
 
 type NoticeListFiltersProps = {
@@ -31,17 +31,17 @@ type NoticeListFiltersProps = {
   chapterOptions: { id: number; name: string }[]
   schoolOptions: { schoolId: number; schoolName: string }[]
   partOptions: NoticeCreatePartOption[]
-  onChapterScopeChange: (scope: NoticeListFilters["chapterScope"]) => void
+  /** 여러 필드를 한 번에 갱신해 URL 이동이 한 번만 일어나도록 한다 */
+  onFiltersChange: (patch: Partial<NoticeListFilterFields>) => void
   onQueryChange: (query: string) => void
-  onPartChange: (part: NoticePart | null) => void
-  onSchoolScopeChange: (scope: NoticeListFilters["schoolScope"]) => void
-  onScopeChange: (scope: NoticeListFilters["scope"]) => void
-  onScopeStageChange: (scopeStage: NoticeScopeStage | null) => void
-  onStaffRecipientChange: (recipient: NoticeCreateStaffScope | null) => void
   /** 지부장 챌린저 탭: 지부 전체 + 본인 지부만 선택 */
   lockedChapterScope?: string | null
-  /** 지부장 운영진 탭: 범위·대상 필터 비활성 */
+  /** 지부 미확정 등: 받는 사람·범위·대상 필터 비활성 */
   staffListFiltersDisabled?: boolean
+  /** 지부장 운영진 탭: 범위·대상 항상 비활성 (받는 사람만 선택) */
+  staffScopeTargetListDisabled?: boolean
+  /** 받는 사람 옵션 프리셋 (Figma 역할별) */
+  staffRecipientFilterVariant?: "default" | "chapterAdmin" | "schoolAdmin"
   /** 학교 회장단 챌린저 탭: 학교 전체 + 본인 학교만 선택 */
   challengerLockedSchoolScope?: string | null
   /** 학교 회장단 운영진 탭: 받는 사람 옵션 제한 */
@@ -64,15 +64,12 @@ export function NoticeListFiltersBar({
   chapterOptions,
   schoolOptions,
   partOptions,
-  onChapterScopeChange,
+  onFiltersChange,
   onQueryChange,
-  onPartChange,
-  onSchoolScopeChange,
-  onScopeChange,
-  onScopeStageChange,
-  onStaffRecipientChange,
   lockedChapterScope = null,
   staffListFiltersDisabled = false,
+  staffScopeTargetListDisabled = false,
+  staffRecipientFilterVariant = "default",
   challengerLockedSchoolScope = null,
   staffRecipientScopeAllowlist = null,
   staffLockedSchoolScope = null,
@@ -87,17 +84,34 @@ export function NoticeListFiltersBar({
     NOTICE_LIST_SEARCH_DEBOUNCE_MS,
   )
 
-  useEffect(() => {
-    setQueryInput(filters.query)
-  }, [filters.query])
+  /** 마지막으로 URL과 맞춘 검색어. 우리가 보낸 값이 되돌아온 경우 입력창을 덮어쓰지 않는다 */
+  const syncedQueryRef = useRef(filters.query.trim())
 
   useEffect(() => {
-    if (debouncedQuery === filters.query) {
+    const urlQuery = filters.query.trim()
+    if (urlQuery === syncedQueryRef.current) {
       return
     }
 
-    onQueryChange(debouncedQuery)
-  }, [debouncedQuery, filters.query, onQueryChange])
+    syncedQueryRef.current = urlQuery
+    setQueryInput(filters.query)
+  }, [filters.query])
+
+  const onQueryChangeRef = useRef(onQueryChange)
+
+  useEffect(() => {
+    onQueryChangeRef.current = onQueryChange
+  }, [onQueryChange])
+
+  useEffect(() => {
+    const nextQuery = debouncedQuery.trim()
+    if (nextQuery === syncedQueryRef.current) {
+      return
+    }
+
+    syncedQueryRef.current = nextQuery
+    onQueryChangeRef.current(debouncedQuery)
+  }, [debouncedQuery])
 
   const chapterSelectOptions = useMemo(
     () =>
@@ -191,169 +205,28 @@ export function NoticeListFiltersBar({
   const staffTargetSelectValue =
     filters.scopeStage === "part" ? filters.part : filters.scope
 
-  const staffRecipientSelectOptions = useMemo(() => {
-    const scopeOptions =
-      staffRecipientScopeAllowlist == null
-        ? NOTICE_CREATE_STAFF_SCOPE_OPTIONS
-        : NOTICE_CREATE_STAFF_SCOPE_OPTIONS.filter((option) =>
-            staffRecipientScopeAllowlist.includes(option.value),
-          )
+  const staffRecipientSelectOptions = useMemo(
+    () =>
+      buildNoticeListStaffRecipientSelectOptions(
+        staffRecipientScopeAllowlist,
+        staffRecipientFilterVariant,
+      ),
+    [staffRecipientFilterVariant, staffRecipientScopeAllowlist],
+  )
 
-    return [
-      { label: "받는 사람 전체", value: NOTICE_LIST_FILTER_ALL },
-      ...scopeOptions,
-    ]
-  }, [staffRecipientScopeAllowlist])
+  const staffScopeStageSelectOptions = useMemo(
+    () => buildNoticeListStaffScopeStageSelectOptions(filters.staffRecipient),
+    [filters.staffRecipient],
+  )
 
-  const staffScopeTargetFiltersLocked =
-    filters.staffRecipient != null &&
-    isStaffCentralNoticeTab(filters.staffRecipient)
-
-  useEffect(() => {
-    if (filters.chapterScope == null) {
-      return
-    }
-
-    const isValid = chapterSelectOptions.some(
-      (option) => option.value === filters.chapterScope,
-    )
-    if (!isValid) {
-      onChapterScopeChange(null)
-    }
-  }, [chapterSelectOptions, filters.chapterScope, onChapterScopeChange])
-
-  useEffect(() => {
-    if (filters.schoolScope == null) {
-      return
-    }
-
-    const isValid = schoolSelectOptions.some(
-      (option) => option.value === filters.schoolScope,
-    )
-    if (!isValid) {
-      onSchoolScopeChange(null)
-    }
-  }, [filters.schoolScope, onSchoolScopeChange, schoolSelectOptions])
-
-  useEffect(() => {
-    if (filters.part == null) {
-      return
-    }
-
-    const isValid = partOptions.some((option) => option.value === filters.part)
-    if (!isValid) {
-      onPartChange(null)
-    }
-  }, [filters.part, onPartChange, partOptions])
-
-  useEffect(() => {
-    if (!filters.scopeStage || filters.scopeStage === "part") {
-      return
-    }
-
-    const isValidScope = staffTargetSelectOptions.some(
-      (option) => option.value === filters.scope,
-    )
-    if (filters.scope != null && !isValidScope) {
-      onScopeChange(null)
-    }
-  }, [
-    filters.scope,
-    filters.scopeStage,
-    onScopeChange,
-    staffTargetSelectOptions,
-  ])
-
-  useEffect(() => {
-    if (filters.scopeStage !== "part" || filters.part == null) {
-      return
-    }
-
-    const isValidPart = partOptions.some(
-      (option) => option.value === filters.part,
-    )
-    if (!isValidPart) {
-      onPartChange(null)
-    }
-  }, [filters.part, filters.scopeStage, onPartChange, partOptions])
-
-  useEffect(() => {
-    if (!staffScopeTargetFiltersLocked) {
-      return
-    }
-
-    if (
-      filters.scopeStage != null ||
-      filters.scope != null ||
-      filters.part != null
-    ) {
-      onScopeStageChange(null)
-    }
-  }, [
-    filters.part,
-    filters.scope,
-    filters.scopeStage,
-    onScopeStageChange,
-    staffScopeTargetFiltersLocked,
-  ])
-
-  useEffect(() => {
-    if (staffLockedSchoolScope == null || filters.scopeStage !== "school") {
-      return
-    }
-
-    if (filters.scope === staffLockedSchoolScope) {
-      return
-    }
-
-    onScopeChange(staffLockedSchoolScope)
-  }, [filters.scope, filters.scopeStage, onScopeChange, staffLockedSchoolScope])
-
-  useEffect(() => {
-    if (staffRecipientScopeAllowlist == null) {
-      return
-    }
-
-    if (
-      filters.staffRecipient == null ||
-      staffRecipientScopeAllowlist.includes(filters.staffRecipient)
-    ) {
-      return
-    }
-
-    onStaffRecipientChange(null)
-  }, [
+  const staffScopeTargetFiltersLocked = isNoticeListStaffScopeTargetDisabled(
     filters.staffRecipient,
-    onStaffRecipientChange,
-    staffRecipientScopeAllowlist,
-  ])
+  )
 
-  useEffect(() => {
-    if (staffFixedStaffRecipient == null) {
-      return
-    }
-
-    if (filters.staffRecipient === staffFixedStaffRecipient) {
-      return
-    }
-
-    onStaffRecipientChange(staffFixedStaffRecipient)
-  }, [filters.staffRecipient, onStaffRecipientChange, staffFixedStaffRecipient])
-
-  useEffect(() => {
-    if (challengerLockedSchoolScope == null) {
-      return
-    }
-
-    if (
-      filters.schoolScope == null ||
-      filters.schoolScope === challengerLockedSchoolScope
-    ) {
-      return
-    }
-
-    onSchoolScopeChange(null)
-  }, [challengerLockedSchoolScope, filters.schoolScope, onSchoolScopeChange])
+  const staffTargetSelectDisabled =
+    staffScopeTargetFiltersLocked ||
+    filters.scopeStage == null ||
+    filters.scopeStage === NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS
 
   const staffSchoolTargetLocked =
     staffLockedSchoolScope != null && filters.scopeStage === "school"
@@ -370,10 +243,11 @@ export function NoticeListFiltersBar({
               const chapterScope = isNoticeListFilterAllValue(value)
                 ? null
                 : value
-              onChapterScopeChange(chapterScope)
-              if (chapterScope != null) {
-                onSchoolScopeChange(null)
-              }
+              onFiltersChange(
+                chapterScope != null
+                  ? { chapterScope, schoolScope: null }
+                  : { chapterScope },
+              )
             }}
             options={
               lockedChapterSelectOptions ?? [
@@ -394,10 +268,11 @@ export function NoticeListFiltersBar({
               const schoolScope = isNoticeListFilterAllValue(value)
                 ? null
                 : value
-              onSchoolScopeChange(schoolScope)
-              if (schoolScope != null) {
-                onChapterScopeChange(null)
-              }
+              onFiltersChange(
+                schoolScope != null
+                  ? { chapterScope: null, schoolScope }
+                  : { schoolScope },
+              )
             }}
             options={
               lockedSchoolSelectOptions ?? [
@@ -415,11 +290,11 @@ export function NoticeListFiltersBar({
             className={NOTICE_FILTER_SELECT_TYPO_CLASS}
             disabled={isOrganizationLoading}
             onValueChange={(value) => {
-              onPartChange(
-                isNoticeListFilterAllValue(value)
+              onFiltersChange({
+                part: isNoticeListFilterAllValue(value)
                   ? null
                   : (value as NoticePart),
-              )
+              })
             }}
             options={challengerPartSelectOptions}
             placeholder="파트 전체"
@@ -433,6 +308,7 @@ export function NoticeListFiltersBar({
           <Select
             aria-label="받는 사람"
             className={NOTICE_FILTER_SELECT_TYPO_CLASS}
+            itemSize="md"
             disabled={
               isOrganizationLoading ||
               staffListFiltersDisabled ||
@@ -446,16 +322,31 @@ export function NoticeListFiltersBar({
               const staffRecipient = isNoticeListFilterAllValue(value)
                 ? null
                 : (value as NoticeCreateStaffScope)
-              onStaffRecipientChange(staffRecipient)
-              if (
-                staffRecipient != null &&
-                isStaffCentralNoticeTab(staffRecipient)
-              ) {
-                onScopeStageChange(null)
+
+              if (staffRecipient == null) {
+                onFiltersChange({
+                  part: null,
+                  scope: null,
+                  scopeStage: null,
+                  staffRecipient: null,
+                })
+                return
               }
+
+              if (isNoticeListStaffScopeTargetDisabled(staffRecipient)) {
+                onFiltersChange({
+                  part: null,
+                  scope: null,
+                  scopeStage: null,
+                  staffRecipient,
+                })
+                return
+              }
+
+              onFiltersChange({ staffRecipient })
             }}
             options={staffRecipientSelectOptions}
-            placeholder="받는 사람"
+            placeholder="받는 사람 전체"
             size="md"
             value={filters.staffRecipient}
             variant={filterSelectVariant(filters.staffRecipient)}
@@ -466,17 +357,37 @@ export function NoticeListFiltersBar({
             disabled={
               isOrganizationLoading ||
               staffListFiltersDisabled ||
-              staffScopeTargetFiltersLocked
+              staffScopeTargetListDisabled ||
+              staffScopeTargetFiltersLocked ||
+              staffScopeStageSelectOptions.length === 0
             }
+            itemSize="md"
             onValueChange={(value) => {
               if (isNoticeListFilterAllValue(value)) {
-                onScopeStageChange(null)
+                onFiltersChange({
+                  part: null,
+                  scope: null,
+                  scopeStage: null,
+                })
                 return
               }
 
-              onScopeStageChange(value as NoticeScopeStage)
+              if (value === NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS) {
+                onFiltersChange({
+                  part: null,
+                  scope: null,
+                  scopeStage: NOTICE_LIST_STAFF_SCOPE_ALL_SCHOOLS,
+                })
+                return
+              }
+
+              onFiltersChange({
+                part: null,
+                scope: null,
+                scopeStage: value as NoticeListScopeStage,
+              })
             }}
-            options={STAFF_NOTICE_LIST_SCOPE_STAGE_OPTIONS}
+            options={staffScopeStageSelectOptions}
             placeholder="범위 전체"
             size="md"
             value={filters.scopeStage}
@@ -487,9 +398,9 @@ export function NoticeListFiltersBar({
             className={NOTICE_FILTER_SELECT_TYPO_CLASS}
             disabled={
               staffListFiltersDisabled ||
+              staffScopeTargetListDisabled ||
               staffSchoolTargetLocked ||
-              staffScopeTargetFiltersLocked ||
-              !filters.scopeStage ||
+              staffTargetSelectDisabled ||
               isOrganizationLoading
             }
             onValueChange={(value) => {
@@ -497,21 +408,14 @@ export function NoticeListFiltersBar({
                 return
               }
 
-              if (isNoticeListFilterAllValue(value)) {
-                if (filters.scopeStage === "part") {
-                  onPartChange(null)
-                } else {
-                  onScopeChange(null)
-                }
-                return
-              }
+              const nextValue = isNoticeListFilterAllValue(value) ? null : value
 
               if (filters.scopeStage === "part") {
-                onPartChange(value as NoticePart)
+                onFiltersChange({ part: nextValue as NoticePart | null })
                 return
               }
 
-              onScopeChange(value)
+              onFiltersChange({ scope: nextValue })
             }}
             options={
               staffSchoolTargetLocked

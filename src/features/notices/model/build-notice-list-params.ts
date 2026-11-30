@@ -1,5 +1,6 @@
 import { resolveNoticeTab } from "./notice-notice-tab"
 import { parseNoticeScopeFilter } from "./notice-scope-filter"
+import { resolveNoticeStaffRecipientScope } from "./notice-staff-recipient-display"
 
 import type {
   GetNoticeSummaryResponse,
@@ -21,135 +22,58 @@ export function resolveNoticeListNoticeTab(
   return resolveNoticeTab(audience, session)
 }
 
+/**
+ * 운영진 "받는 사람" 필터. API에 대응 파라미터가 없어 현재 페이지 응답에만 클라이언트로 적용한다.
+ * API 미지원 시 목록 쿼리가 서버 페이지를 모두 받은 뒤 필터·페이지네이션한다.
+ */
+/** NOTICE-001 응답 targetNoticeTab ↔ UI 받는 사람(ALL_STAFF는 API enum 없음) */
+export function noticeSummaryMatchesStaffRecipient(
+  summary: GetNoticeSummaryResponse,
+  staffRecipient: NoticeCreateStaffScope,
+): boolean {
+  const targetInfo = summary.targetInfo
+  if (targetInfo?.targetNoticeTab == null) {
+    return false
+  }
+
+  return resolveNoticeStaffRecipientScope(targetInfo) === staffRecipient
+}
+
 export function filterStaffNoticeSummariesByRecipient(
   content: GetNoticeSummaryResponse[],
   staffRecipient: NoticeCreateStaffScope,
 ): GetNoticeSummaryResponse[] {
-  return content.filter(
-    (summary) => summary.targetInfo?.targetNoticeTab === staffRecipient,
+  return content.filter((summary) =>
+    noticeSummaryMatchesStaffRecipient(summary, staffRecipient),
   )
 }
 
-function staffSummaryMatchesSchoolFilter(
-  summary: GetNoticeSummaryResponse,
-  schoolId: number,
-): boolean {
-  const targetSchoolId = summary.targetInfo?.targetSchoolId
-  if (targetSchoolId == null) {
-    return false
-  }
-
-  return Number(targetSchoolId) === schoolId
-}
-
-function staffSummaryMatchesPartFilter(
-  summary: GetNoticeSummaryResponse,
-  part: NonNullable<NoticeListQueryFilterFields["part"]>,
-): boolean {
-  const targetParts = summary.targetInfo?.targetParts
-  if (targetParts == null || targetParts.length === 0) {
-    return true
-  }
-
-  return targetParts.includes(part)
-}
-
-/** 운영진 목록: 범위·대상·받는 사람은 targetInfo 기준 클라이언트 필터 (NOTICE-001/002) */
-export function applyStaffNoticeListClientFilters(
+/** 학교를 지정하지 않은 운영진 공지 (Figma — 모든 학교 대상) */
+export function filterStaffNoticeSummariesByAllSchoolsTarget(
   content: GetNoticeSummaryResponse[],
-  apiFilters: NoticeListQueryFilterFields,
 ): GetNoticeSummaryResponse[] {
-  let result = content
-
-  if (apiFilters.staffRecipient != null) {
-    result = filterStaffNoticeSummariesByRecipient(
-      result,
-      apiFilters.staffRecipient,
-    )
-  }
-
-  if (apiFilters.scopeStage === "school") {
-    const { schoolId } = parseNoticeScopeFilter(apiFilters.scope)
-    if (schoolId != null) {
-      result = result.filter((summary) =>
-        staffSummaryMatchesSchoolFilter(summary, schoolId),
-      )
-    }
-  }
-
-  if (apiFilters.scopeStage === "part" && apiFilters.part != null) {
-    result = result.filter((summary) =>
-      staffSummaryMatchesPartFilter(summary, apiFilters.part!),
-    )
-  }
-
-  return result
+  return content.filter((summary) => summary.targetInfo?.targetSchoolId == null)
 }
 
-function challengerSummaryMatchesChapterFilter(
-  summary: GetNoticeSummaryResponse,
-  chapterId: number,
-): boolean {
-  const targetChapterId = summary.targetInfo?.targetChapterId
-  if (targetChapterId == null) {
-    return false
+/** 받는 사람 클라이언트 필터 후 목록 페이지네이션 */
+export function paginateNoticeListSummaries<T>(
+  items: T[],
+  page: number,
+  pageSize: number = NOTICE_LIST_PAGE_SIZE,
+): {
+  content: T[]
+  totalElements: number
+  totalPages: number
+} {
+  const totalElements = items.length
+  const totalPages = totalElements > 0 ? Math.ceil(totalElements / pageSize) : 0
+  const start = page * pageSize
+
+  return {
+    content: items.slice(start, start + pageSize),
+    totalElements,
+    totalPages,
   }
-
-  return Number(targetChapterId) === chapterId
-}
-
-function challengerSummaryMatchesSchoolFilter(
-  summary: GetNoticeSummaryResponse,
-  schoolId: number,
-): boolean {
-  const targetSchoolId = summary.targetInfo?.targetSchoolId
-  if (targetSchoolId == null) {
-    return false
-  }
-
-  return Number(targetSchoolId) === schoolId
-}
-
-function challengerSummaryMatchesPartFilter(
-  summary: GetNoticeSummaryResponse,
-  part: NonNullable<NoticeListQueryFilterFields["part"]>,
-): boolean {
-  const targetParts = summary.targetInfo?.targetParts
-  if (targetParts == null || targetParts.length === 0) {
-    return true
-  }
-
-  return targetParts.includes(part)
-}
-
-/** 챌린저 목록: 지부·학교·파트는 targetInfo 기준 클라이언트 필터 */
-export function applyChallengerNoticeListClientFilters(
-  content: GetNoticeSummaryResponse[],
-  apiFilters: NoticeListQueryFilterFields,
-): GetNoticeSummaryResponse[] {
-  let result = content
-
-  const { chapterId } = parseNoticeScopeFilter(apiFilters.chapterScope)
-  if (chapterId != null) {
-    result = result.filter((summary) =>
-      challengerSummaryMatchesChapterFilter(summary, chapterId),
-    )
-  }
-
-  const { schoolId } = parseNoticeScopeFilter(apiFilters.schoolScope)
-  if (schoolId != null) {
-    result = result.filter((summary) =>
-      challengerSummaryMatchesSchoolFilter(summary, schoolId),
-    )
-  }
-
-  if (apiFilters.part != null) {
-    result = result.filter((summary) =>
-      challengerSummaryMatchesPartFilter(summary, apiFilters.part!),
-    )
-  }
-
-  return result
 }
 
 export function normalizeNoticeListFiltersForApi(input: {
@@ -270,7 +194,30 @@ export function buildNoticeListRequest(input: {
     sort: ["createdAt,DESC"],
   }
 
-  // 챌린저·운영진: org/part 필터는 API가 아닌 targetInfo 클라이언트 필터
+  const chapterId =
+    input.audience === "challenger"
+      ? parseNoticeScopeFilter(apiFilters.chapterScope).chapterId
+      : null
+  let schoolId: number | null = null
+  if (input.audience === "challenger") {
+    schoolId = parseNoticeScopeFilter(apiFilters.schoolScope).schoolId
+  } else if (apiFilters.scopeStage === "school") {
+    schoolId = parseNoticeScopeFilter(apiFilters.scope).schoolId
+  }
+  const part =
+    input.audience === "challenger" || apiFilters.scopeStage === "part"
+      ? apiFilters.part
+      : null
+
+  if (chapterId != null) {
+    base.chapterId = chapterId
+  }
+  if (schoolId != null) {
+    base.schoolId = schoolId
+  }
+  if (part != null) {
+    base.part = part
+  }
 
   const keyword = apiFilters.query
   if (keyword.length > 0) {

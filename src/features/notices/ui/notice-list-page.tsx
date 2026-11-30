@@ -1,11 +1,17 @@
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate, useRouterState } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import { AddIcon } from "@umc-product/icons"
 import { Button, Pagination, Tab, TabList, Tabs } from "@umc-product/react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
+import { toOrganizationLists } from "@/entities/organization"
+
 import { normalizeNoticeListFiltersForApi } from "../model/build-notice-list-params"
-import { resolveNoticeChapterPresidentChallengerLock } from "../model/notice-chapter-president-access"
+import { normalizeNoticeListFilters } from "../model/normalize-notice-list-filters"
+import {
+  NOTICE_CHAPTER_ADMIN_STAFF_LIST_RECIPIENTS,
+  resolveNoticeChapterPresidentChallengerLock,
+} from "../model/notice-chapter-president-access"
 import { noticeCreateGisuListQueryOptions } from "../model/notice-create-gisu-query"
 import { resolveNoticeCreatePartOptions } from "../model/notice-create-part-options"
 import { noticeListOrganizationQueryOptions } from "../model/notice-list-organization-query"
@@ -17,23 +23,31 @@ import {
   areNoticeListFilterSearchParamsEqual,
   buildNoticeListFilterSearchParams,
   parseNoticeListAudience,
-  parseNoticeListAudienceOptional,
-  parseNoticeListFiltersFromSearch,
 } from "../model/notice-list-route-search"
+import {
+  buildNoticeLocationState,
+  noticeFiltersFromLocationState,
+  rememberNoticeListView,
+  resolveNoticeListViewState,
+} from "../model/notice-location-state"
 import {
   isNoticeSchoolExecutiveContext,
   NOTICE_SCHOOL_EXECUTIVE_STAFF_LIST_RECIPIENTS,
   resolveNoticeSchoolExecutiveLock,
 } from "../model/notice-school-executive-access"
 import {
-  NOTICE_SCHOOL_STAFF_STAFF_FIXED_RECIPIENT,
   NOTICE_SCHOOL_STAFF_STAFF_LIST_RECIPIENTS,
   resolveNoticeSchoolStaffLock,
 } from "../model/notice-school-staff-access"
 import {
+  encodeChapterScope,
+  encodeSchoolScope,
+} from "../model/notice-scope-filter"
+import {
   canCreateNotice,
   type NoticeOperatorSession,
 } from "../model/notice-session"
+import { NOTICE_STAFF_LIST_TAB_VISIBLE } from "../model/notice-staff-ui"
 import {
   hasAppliedNoticeListApiFilters,
   isNoticeListClientFilterForbidden,
@@ -42,40 +56,15 @@ import {
 } from "../model/resolve-notice-list-ui-state"
 import { NoticeListFiltersBar } from "./notice-list-filters"
 import { NoticeListTable } from "./notice-list-table"
-import { useNoticeListOutcomeToasts } from "./use-notice-list-outcome-toasts"
+import { useNoticeLocationStateFromLocation } from "./use-notice-location-state"
 
-import type { NoticePart } from "../api/notice-api.types"
+import type { NoticeListFilterFields } from "../model/normalize-notice-list-filters"
 import type { NoticeAdminAccessContext } from "../model/notice-admin-access-context"
-import type { NoticeCreateStaffScope } from "../model/notice-create-form"
-import type {
-  NoticeDeleteOutcome,
-  NoticeImageRegisterOutcome,
-  NoticeListLoadOutcome,
-  NoticePublishOutcome,
-} from "../model/notice-outcomes"
-import type { NoticeScopeStage } from "../model/notice-scope-stage"
 import type { Notice, NoticeAudience, NoticeListFilters } from "../model/types"
 
 type NoticeListPageProps = {
-  audience?: NoticeAudience
-  listChapterScope?: string
-  listPage?: number
-  listPart?: NoticePart
-  routeListQuery?: string
-  listSchoolScope?: string
-  listScope?: string
-  listScopeStage?: NoticeScopeStage
-  listStaffRecipient?: NoticeCreateStaffScope
   adminSession: NoticeAdminAccessContext
   session: NoticeOperatorSession
-  /** TODO: API 연동 시 제거. 삭제 성공 Toast 시뮬레이션용 */
-  deleteOutcome?: NoticeDeleteOutcome
-  /** TODO: API 연동 시 제거. 이미지 등록 성공 Toast 시뮬레이션용 */
-  imageRegisterOutcome?: NoticeImageRegisterOutcome
-  /** TODO: API 연동 시 제거. 목록 조회 결과 시뮬레이션용 */
-  listOutcome?: NoticeListLoadOutcome
-  /** TODO: API 연동 시 제거. 등록 성공 Toast 시뮬레이션용 */
-  publishOutcome?: NoticePublishOutcome
 }
 
 const DEFAULT_FILTERS: Omit<NoticeListFilters, "audience"> = {
@@ -89,7 +78,6 @@ const DEFAULT_FILTERS: Omit<NoticeListFilters, "audience"> = {
 }
 
 function resolveListLoadState(
-  mockOutcome: NoticeListLoadOutcome | undefined,
   queryResult: NoticeListQueryResult | undefined,
   isFetching: boolean,
 ): {
@@ -99,26 +87,6 @@ function resolveListLoadState(
   notices: Notice[]
   registeredTotal: number
 } {
-  if (mockOutcome === "network_error") {
-    return {
-      isError: true,
-      isForbidden: false,
-      isLoading: false,
-      notices: [],
-      registeredTotal: 0,
-    }
-  }
-
-  if (mockOutcome === "forbidden") {
-    return {
-      isError: false,
-      isForbidden: true,
-      isLoading: false,
-      notices: [],
-      registeredTotal: 0,
-    }
-  }
-
   if (!queryResult) {
     return {
       isError: false,
@@ -158,157 +126,71 @@ function resolveListLoadState(
   }
 }
 
-function filtersFromListRouteSearch(input: {
-  audience: NoticeAudience
-  listChapterScope?: string
-  listPage?: number
-  listPart?: NoticePart
-  routeListQuery?: string
-  listSchoolScope?: string
-  listScope?: string
-  listScopeStage?: NoticeScopeStage
-  listStaffRecipient?: NoticeCreateStaffScope
-}): { filters: Omit<NoticeListFilters, "audience">; page: number } {
-  return parseNoticeListFiltersFromSearch(
-    {
-      audience: input.audience,
-      chapterScope: input.listChapterScope,
-      page: input.listPage,
-      part: input.listPart,
-      q: input.routeListQuery,
-      schoolScope: input.listSchoolScope,
-      scope: input.listScope,
-      scopeStage: input.listScopeStage,
-      staffRecipient: input.listStaffRecipient,
-    },
-    { audience: input.audience },
-  )
-}
-
-export function NoticeListPage({
-  audience: audienceFromRoute,
-  listChapterScope,
-  listPage,
-  listPart,
-  routeListQuery,
-  listSchoolScope,
-  listScope,
-  listScopeStage,
-  listStaffRecipient,
-  adminSession,
-  session,
-  deleteOutcome,
-  imageRegisterOutcome,
-  listOutcome,
-  publishOutcome,
-}: NoticeListPageProps) {
+export function NoticeListPage({ adminSession, session }: NoticeListPageProps) {
   const navigate = useNavigate()
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  })
-  const locationSearch = useRouterState({
-    select: (state) => state.location.search,
-  })
-  useNoticeListOutcomeToasts({
-    deleteOutcome,
-    imageRegisterOutcome,
-    publishOutcome,
-  })
-  const audience = parseNoticeListAudience(audienceFromRoute)
-  const showCreateNoticeButton = canCreateNotice(session)
-  const routeListState = useMemo(
-    () =>
-      filtersFromListRouteSearch({
-        audience,
-        listChapterScope,
-        listPage,
-        listPart,
-        routeListQuery,
-        listSchoolScope,
-        listScope,
-        listScopeStage,
-        listStaffRecipient,
-      }),
-    [
-      audience,
-      listChapterScope,
-      listPage,
-      listPart,
-      routeListQuery,
-      listSchoolScope,
-      listScope,
-      listScopeStage,
-      listStaffRecipient,
-    ],
+  const rawLocationState = useNoticeLocationStateFromLocation()
+  const locationState = useMemo(
+    () => resolveNoticeListViewState(rawLocationState),
+    [rawLocationState],
   )
-  const [filters, setFilters] = useState(routeListState.filters)
-  const [page, setPage] = useState(routeListState.page)
-  const skipNextUrlSyncRef = useRef(false)
+  const requestedAudience = parseNoticeListAudience(locationState.listAudience)
+  const audience =
+    !NOTICE_STAFF_LIST_TAB_VISIBLE && requestedAudience === "staff"
+      ? "challenger"
+      : requestedAudience
+  const [page, setPage] = useState(() => locationState.listPage ?? 1)
+  const showCreateNoticeButton = canCreateNotice(session)
 
   useEffect(() => {
-    setFilters(routeListState.filters)
-    setPage(routeListState.page)
-    skipNextUrlSyncRef.current = true
-  }, [routeListState])
+    if (locationState.listPage != null) {
+      setPage(locationState.listPage)
+    }
+  }, [locationState.listPage])
 
   useEffect(() => {
-    if (pathname !== "/notices" && pathname !== "/notices/") {
+    if (NOTICE_STAFF_LIST_TAB_VISIBLE || requestedAudience !== "staff") {
       return
     }
 
-    if (skipNextUrlSyncRef.current) {
-      skipNextUrlSyncRef.current = false
-      return
-    }
-
-    const searchRecord = locationSearch as Record<string, unknown>
-    const urlAudience = parseNoticeListAudience(
-      parseNoticeListAudienceOptional(searchRecord.audience) ?? audience,
-    )
-    const { filters: filtersInUrl, page: pageInUrl } =
-      parseNoticeListFiltersFromSearch(searchRecord, { audience: urlAudience })
-    const nextSearch = buildNoticeListFilterSearchParams({
-      audience: urlAudience,
-      filters: {
-        chapterScope: filters.chapterScope,
-        part: filters.part,
-        query: filters.query,
-        schoolScope: filters.schoolScope,
-        scope: filters.scope,
-        scopeStage: filters.scopeStage,
-        staffRecipient: filters.staffRecipient,
-      },
-      page,
+    setPage(1)
+    const nextState = buildNoticeLocationState({
+      listAudience: "challenger",
+      listPage: 1,
+      listFilters: buildNoticeListFilterSearchParams({
+        audience: "challenger",
+        filters: DEFAULT_FILTERS,
+      }),
     })
-    const currentSearch = buildNoticeListFilterSearchParams({
-      audience: urlAudience,
-      filters: filtersInUrl,
-      page: pageInUrl,
-    })
-
-    if (areNoticeListFilterSearchParamsEqual(nextSearch, currentSearch)) {
-      return
-    }
-
+    rememberNoticeListView(nextState)
     void navigate({
       replace: true,
-      search: nextSearch,
+      search: {},
+      state: nextState,
       to: "/notices",
     })
-  }, [
-    audience,
-    filters.chapterScope,
-    filters.part,
-    filters.query,
-    filters.schoolScope,
-    filters.scope,
-    filters.scopeStage,
-    filters.staffRecipient,
-    locationSearch,
-    navigate,
-    page,
-    pathname,
-  ])
+  }, [navigate, requestedAudience])
+
+  const routeFilters = useMemo(
+    () => noticeFiltersFromLocationState(locationState, audience),
+    [audience, locationState],
+  )
+
+  const commitListView = (input: {
+    listAudience?: NoticeAudience
+    listPage?: number
+    filters: Omit<NoticeListFilters, "audience">
+  }) => {
+    const nextState = buildNoticeLocationState({
+      listAudience: input.listAudience ?? audience,
+      listPage: input.listPage ?? page,
+      listFilters: buildNoticeListFilterSearchParams({
+        audience: input.listAudience ?? audience,
+        filters: input.filters,
+      }),
+    })
+    rememberNoticeListView(nextState)
+    return nextState
+  }
 
   const previousGisuIdRef = useRef(session.gisuId)
 
@@ -318,27 +200,19 @@ export function NoticeListPage({
     }
 
     previousGisuIdRef.current = session.gisuId
-    skipNextUrlSyncRef.current = true
-    setFilters(DEFAULT_FILTERS)
     setPage(1)
+    const nextState = commitListView({
+      listPage: 1,
+      filters: DEFAULT_FILTERS,
+    })
     void navigate({
       replace: true,
-      search: { audience },
+      search: {},
+      state: nextState,
       to: "/notices",
     })
-  }, [audience, navigate, session.gisuId])
-
-  useEffect(() => {
-    setPage(1)
-  }, [
-    filters.chapterScope,
-    filters.part,
-    filters.query,
-    filters.schoolScope,
-    filters.scope,
-    filters.scopeStage,
-    filters.staffRecipient,
-  ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 기수 변경 시에만 필터 초기화
+  }, [navigate, session.gisuId])
 
   const gisuListQuery = useQuery(noticeCreateGisuListQueryOptions())
 
@@ -361,24 +235,36 @@ export function NoticeListPage({
     noticeListOrganizationQueryOptions(session.gisuId),
   )
 
-  const chapterPresidentContext = useMemo(
+  const organizationLists = useMemo(
+    () => toOrganizationLists(organizationQuery.data),
+    [organizationQuery.data],
+  )
+
+  const chapterPresidentLockResult = useMemo(
     () =>
       resolveNoticeChapterPresidentChallengerLock(
         adminSession,
-        organizationQuery.data,
+        organizationLists,
       ),
-    [adminSession, organizationQuery.data],
+    [adminSession, organizationLists],
   )
 
+  const chapterPresidentContext =
+    chapterPresidentLockResult.status === "locked"
+      ? chapterPresidentLockResult.lock
+      : null
+
+  const chapterPresidentUnresolved =
+    chapterPresidentLockResult.status === "unresolved"
+
   const schoolExecutiveLock = useMemo(
-    () =>
-      resolveNoticeSchoolExecutiveLock(adminSession, organizationQuery.data),
-    [adminSession, organizationQuery.data],
+    () => resolveNoticeSchoolExecutiveLock(adminSession, organizationLists),
+    [adminSession, organizationLists],
   )
 
   const schoolStaffLock = useMemo(
-    () => resolveNoticeSchoolStaffLock(adminSession, organizationQuery.data),
-    [adminSession, organizationQuery.data],
+    () => resolveNoticeSchoolStaffLock(adminSession, organizationLists),
+    [adminSession, organizationLists],
   )
 
   const schoolScopedOrganizationLock = schoolExecutiveLock ?? schoolStaffLock
@@ -397,34 +283,78 @@ export function NoticeListPage({
     schoolStaffLock != null &&
     !isNoticeSchoolExecutiveContext(adminSession)
 
+  const chapterPresidentStaffListActive =
+    audience === "staff" && chapterPresidentContext != null
+
+  const schoolExecutiveStaffListActive =
+    audience === "staff" &&
+    schoolExecutiveStaffLock != null &&
+    isNoticeSchoolExecutiveContext(adminSession)
+
   const staffRecipientScopeAllowlist = useMemo(() => {
+    if (chapterPresidentStaffListActive) {
+      return NOTICE_CHAPTER_ADMIN_STAFF_LIST_RECIPIENTS
+    }
+
     if (schoolStaffStaffFiltersActive) {
       return NOTICE_SCHOOL_STAFF_STAFF_LIST_RECIPIENTS
     }
 
-    if (
-      schoolExecutiveStaffLock != null &&
-      isNoticeSchoolExecutiveContext(adminSession)
-    ) {
+    if (schoolExecutiveStaffListActive) {
       return NOTICE_SCHOOL_EXECUTIVE_STAFF_LIST_RECIPIENTS
     }
 
     return null
-  }, [adminSession, schoolExecutiveStaffLock, schoolStaffStaffFiltersActive])
+  }, [
+    chapterPresidentStaffListActive,
+    schoolExecutiveStaffListActive,
+    schoolStaffStaffFiltersActive,
+  ])
 
-  const staffFixedStaffRecipient = schoolStaffStaffFiltersActive
-    ? NOTICE_SCHOOL_STAFF_STAFF_FIXED_RECIPIENT
-    : null
+  const staffFixedStaffRecipient = null
 
-  const staffListFiltersDisabled =
-    audience === "staff" && chapterPresidentContext != null
+  const staffListFiltersDisabled = chapterPresidentUnresolved
 
-  const challengerLockedChapterScope =
-    chapterPresidentChallengerLock?.chapterScope ??
-    schoolExecutiveChallengerLock?.chapterScope ??
-    null
+  const staffScopeTargetListDisabled =
+    chapterPresidentStaffListActive ||
+    schoolExecutiveStaffListActive ||
+    schoolStaffStaffFiltersActive
+
+  const staffRecipientFilterVariant = chapterPresidentStaffListActive
+    ? ("chapterAdmin" as const)
+    : schoolExecutiveStaffListActive || schoolStaffStaffFiltersActive
+      ? ("schoolAdmin" as const)
+      : ("default" as const)
+
+  const chapterPresidentChallengerListScope = useMemo(() => {
+    if (
+      audience !== "challenger" ||
+      chapterPresidentChallengerLock == null ||
+      session.gisuId == null
+    ) {
+      return null
+    }
+
+    return {
+      chapterId: chapterPresidentChallengerLock.chapterId,
+      schoolIdsInChapter: chapterPresidentChallengerLock.schoolOptions.map(
+        (school) => school.schoolId,
+      ),
+      sessionGisuId: session.gisuId,
+    }
+  }, [audience, chapterPresidentChallengerLock, session.gisuId])
+
+  const challengerLockedChapterScope = chapterPresidentUnresolved
+    ? null
+    : (chapterPresidentChallengerLock?.chapterScope ??
+      schoolExecutiveChallengerLock?.chapterScope ??
+      null)
 
   const challengerListSchoolOptions = useMemo(() => {
+    if (chapterPresidentUnresolved) {
+      return []
+    }
+
     if (chapterPresidentChallengerLock != null) {
       return chapterPresidentChallengerLock.schoolOptions
     }
@@ -438,33 +368,108 @@ export function NoticeListPage({
       ]
     }
 
-    return organizationQuery.data?.schools ?? []
+    return organizationLists.schools
   }, [
     chapterPresidentChallengerLock,
-    organizationQuery.data?.schools,
+    chapterPresidentUnresolved,
+    organizationLists.schools,
     schoolExecutiveChallengerLock,
   ])
 
-  useEffect(() => {
-    if (challengerLockedChapterScope == null) {
+  const chapterScopeOptions = useMemo(
+    () =>
+      organizationLists.chapters.map((chapter) =>
+        encodeChapterScope(chapter.id),
+      ),
+    [organizationLists.chapters],
+  )
+
+  const schoolScopeOptions = useMemo(
+    () =>
+      challengerListSchoolOptions.map((school) =>
+        encodeSchoolScope(school.schoolId),
+      ),
+    [challengerListSchoolOptions],
+  )
+
+  const partScopeOptions = useMemo(
+    () => partFilterOptions.map((option) => option.value),
+    [partFilterOptions],
+  )
+
+  const challengerLockedSchoolScope =
+    schoolExecutiveChallengerLock?.schoolScope ?? null
+  const staffLockedSchoolScope = schoolExecutiveStaffLock?.schoolScope ?? null
+  const isOrganizationLoading =
+    organizationQuery.isLoading || gisuListQuery.isLoading
+
+  const filters = useMemo(
+    () =>
+      normalizeNoticeListFilters(routeFilters, {
+        audience,
+        challengerLockedSchoolScope,
+        chapterScopeOptions,
+        lockedChapterScope: challengerLockedChapterScope,
+        optionsReady: !isOrganizationLoading,
+        partOptions: partScopeOptions,
+        schoolScopeOptions,
+        staffFixedStaffRecipient,
+        staffLockedSchoolScope,
+        staffRecipientScopeAllowlist,
+        staffScopeTargetListLocked: staffScopeTargetListDisabled,
+      }),
+    [
+      audience,
+      challengerLockedChapterScope,
+      challengerLockedSchoolScope,
+      chapterScopeOptions,
+      isOrganizationLoading,
+      partScopeOptions,
+      routeFilters,
+      schoolScopeOptions,
+      staffFixedStaffRecipient,
+      staffLockedSchoolScope,
+      staffRecipientScopeAllowlist,
+      staffScopeTargetListDisabled,
+    ],
+  )
+
+  const navigateToListFilters = (nextFilters: NoticeListFilterFields) => {
+    const nextSearch = buildNoticeListFilterSearchParams({
+      audience,
+      filters: nextFilters,
+    })
+    const currentSearch = buildNoticeListFilterSearchParams({
+      audience,
+      filters,
+    })
+
+    if (areNoticeListFilterSearchParamsEqual(nextSearch, currentSearch)) {
       return
     }
 
-    setFilters((current) => {
-      if (
-        current.chapterScope == null ||
-        current.chapterScope === challengerLockedChapterScope
-      ) {
-        return current
-      }
-
-      return { ...current, chapterScope: null }
+    setPage(1)
+    const nextState = commitListView({
+      listPage: 1,
+      filters: nextFilters,
     })
-  }, [challengerLockedChapterScope])
+    void navigate({
+      replace: true,
+      search: {},
+      state: nextState,
+      to: "/notices",
+    })
+  }
+
+  const handleFiltersChange = (patch: Partial<NoticeListFilterFields>) => {
+    navigateToListFilters({ ...filters, ...patch })
+  }
 
   const listQuery = useQuery(
     noticeListQueryOptions({
       audience,
+      chapterPresidentChallengerListScope,
+      chapterPresidentStaffListActive: chapterPresidentStaffListActive,
       filters,
       page: page - 1,
       session,
@@ -474,6 +479,8 @@ export function NoticeListPage({
   const registeredQuery = useQuery(
     noticeListQueryOptions({
       audience,
+      chapterPresidentChallengerListScope,
+      chapterPresidentStaffListActive: chapterPresidentStaffListActive,
       filters: DEFAULT_FILTERS,
       page: 0,
       session,
@@ -481,7 +488,6 @@ export function NoticeListPage({
   )
 
   const listState = resolveListLoadState(
-    listOutcome,
     listQuery.data,
     listQuery.isFetching && !listQuery.data,
   )
@@ -501,7 +507,7 @@ export function NoticeListPage({
     isNoticeListScopeOutOfOrganization({
       audience,
       filters,
-      organization: organizationQuery.data ?? null,
+      organization: organizationQuery.data == null ? null : organizationLists,
     })
 
   const isForbidden = listState.isForbidden || isClientFilterForbidden
@@ -509,8 +515,30 @@ export function NoticeListPage({
   const totalPages =
     listQuery.data?.kind === "success" ? listQuery.data.totalPages : 0
 
+  useEffect(() => {
+    if (listQuery.data?.kind !== "success") {
+      return
+    }
+
+    const loadedTotalPages = listQuery.data.totalPages
+    if (loadedTotalPages === 0) {
+      if (page !== 1) {
+        setPage(1)
+      }
+      return
+    }
+
+    if (page > loadedTotalPages) {
+      setPage(loadedTotalPages)
+    }
+  }, [listQuery.data, page])
+
   const showPagination =
-    !listState.isLoading && !listState.isError && !isForbidden && totalPages > 1
+    !listState.isLoading &&
+    !listState.isError &&
+    !isForbidden &&
+    listState.notices.length > 0 &&
+    totalPages > 1
 
   const tableEmptyState = useMemo(() => {
     if (listState.isError || isForbidden || listState.isLoading) {
@@ -567,7 +595,6 @@ export function NoticeListPage({
             className="shrink-0"
             leadingIcon={<AddIcon aria-hidden size={14} />}
             onClick={() => {
-              skipNextUrlSyncRef.current = true
               void navigate({ to: "/notices/new", search: {} })
             }}
             size="sm"
@@ -584,11 +611,16 @@ export function NoticeListPage({
             className="w-auto shrink-0"
             onValueChange={(value) => {
               const nextAudience = value as NoticeAudience
-              skipNextUrlSyncRef.current = true
-              setFilters(DEFAULT_FILTERS)
               setPage(1)
+              const nextState = commitListView({
+                listAudience: nextAudience,
+                listPage: 1,
+                filters: DEFAULT_FILTERS,
+              })
               void navigate({
-                search: { audience: nextAudience },
+                replace: true,
+                search: {},
+                state: nextState,
                 to: "/notices",
               })
             }}
@@ -596,7 +628,9 @@ export function NoticeListPage({
           >
             <TabList aria-label="공지 유형" className="w-auto shrink-0">
               <Tab value="challenger">챌린저 공지</Tab>
-              <Tab value="staff">운영진 공지</Tab>
+              {NOTICE_STAFF_LIST_TAB_VISIBLE ? (
+                <Tab value="staff">운영진 공지</Tab>
+              ) : null}
             </TabList>
           </Tabs>
           <div
@@ -607,45 +641,21 @@ export function NoticeListPage({
 
         <NoticeListFiltersBar
           key={`${audience}-${session.gisuId ?? "none"}`}
-          chapterOptions={organizationQuery.data?.chapters ?? []}
+          chapterOptions={organizationLists.chapters}
           filters={{ ...filters, audience }}
-          isOrganizationLoading={
-            organizationQuery.isLoading || gisuListQuery.isLoading
-          }
-          challengerLockedSchoolScope={
-            schoolExecutiveChallengerLock?.schoolScope ?? null
-          }
+          isOrganizationLoading={isOrganizationLoading}
+          challengerLockedSchoolScope={challengerLockedSchoolScope}
           lockedChapterScope={challengerLockedChapterScope}
           staffListFiltersDisabled={staffListFiltersDisabled}
+          staffRecipientFilterVariant={staffRecipientFilterVariant}
+          staffScopeTargetListDisabled={staffScopeTargetListDisabled}
           staffFixedStaffRecipient={staffFixedStaffRecipient}
-          staffLockedSchoolScope={schoolExecutiveStaffLock?.schoolScope ?? null}
+          staffLockedSchoolScope={staffLockedSchoolScope}
           staffRecipientScopeAllowlist={staffRecipientScopeAllowlist}
           partOptions={partFilterOptions}
-          onChapterScopeChange={(chapterScope) => {
-            setFilters((current) => ({ ...current, chapterScope }))
-          }}
-          onPartChange={(part) => {
-            setFilters((current) => ({ ...current, part }))
-          }}
+          onFiltersChange={handleFiltersChange}
           onQueryChange={(query) => {
-            setFilters((current) => ({ ...current, query }))
-          }}
-          onSchoolScopeChange={(schoolScope) => {
-            setFilters((current) => ({ ...current, schoolScope }))
-          }}
-          onScopeChange={(scope) => {
-            setFilters((current) => ({ ...current, scope }))
-          }}
-          onScopeStageChange={(scopeStage) => {
-            setFilters((current) => ({
-              ...current,
-              part: null,
-              scope: null,
-              scopeStage,
-            }))
-          }}
-          onStaffRecipientChange={(staffRecipient) => {
-            setFilters((current) => ({ ...current, staffRecipient }))
+            handleFiltersChange({ query })
           }}
           schoolOptions={challengerListSchoolOptions}
         />
@@ -659,22 +669,14 @@ export function NoticeListPage({
             isLoading={listState.isLoading}
             notices={listState.notices}
             onOpenNotice={(noticeId) => {
-              const listSearch = buildNoticeListFilterSearchParams({
-                audience,
-                filters: { ...filters, query: filters.query },
-                page,
+              const nextState = commitListView({
+                listPage: page,
+                filters,
               })
-
               void navigate({
-                replace: true,
-                search: listSearch,
-                to: "/notices",
-              }).then(() => {
-                void navigate({
-                  params: { noticeId },
-                  search: { listAudience: audience },
-                  to: "/notices/$noticeId",
-                })
+                params: { noticeId },
+                state: nextState,
+                to: "/notices/$noticeId",
               })
             }}
             onRetry={() => {
@@ -684,7 +686,19 @@ export function NoticeListPage({
           />
           {showPagination ? (
             <Pagination
-              onPageChange={setPage}
+              onPageChange={(nextPage) => {
+                setPage(nextPage)
+                const nextState = commitListView({
+                  listPage: nextPage,
+                  filters,
+                })
+                void navigate({
+                  replace: true,
+                  search: {},
+                  state: nextState,
+                  to: "/notices",
+                })
+              }}
               page={page}
               totalPages={totalPages}
             />
