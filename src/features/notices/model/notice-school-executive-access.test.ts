@@ -5,6 +5,7 @@ import {
   applyNoticeSchoolExecutiveChallengerCreateLock,
   isNoticeSchoolExecutiveContext,
   NOTICE_SCHOOL_EXECUTIVE_STAFF_LIST_RECIPIENTS,
+  resolveNoticeCreateDualSchoolTargetLock,
   resolveNoticeSchoolExecutiveLock,
 } from "./notice-school-executive-access"
 
@@ -35,6 +36,44 @@ describe("isNoticeSchoolExecutiveContext", () => {
         roleTypes: ["SCHOOL_PRESIDENT"],
       }),
     ).toBe(false)
+  })
+})
+
+describe("resolveNoticeCreateDualSchoolTargetLock", () => {
+  it("locks dual chapter+school president to their school for notice create", () => {
+    expect(
+      resolveNoticeCreateDualSchoolTargetLock(
+        {
+          isSuperAdmin: false,
+          scope: "CHAPTER",
+          roleTypes: ["CHAPTER_PRESIDENT", "SCHOOL_PRESIDENT"],
+          schoolId: 42,
+          schoolName: "중앙대학교",
+        },
+        organization,
+      ),
+    ).toEqual({
+      chapterId: 3,
+      chapterScope: "chapter:3",
+      schoolId: 42,
+      schoolName: "중앙대학교",
+      schoolScope: "school:42",
+    })
+  })
+
+  it("does not lock chapter president alone", () => {
+    expect(
+      resolveNoticeCreateDualSchoolTargetLock(
+        {
+          isSuperAdmin: false,
+          scope: "CHAPTER",
+          roleTypes: ["CHAPTER_PRESIDENT"],
+          schoolId: 42,
+          schoolName: "중앙대학교",
+        },
+        organization,
+      ),
+    ).toBeNull()
   })
 })
 

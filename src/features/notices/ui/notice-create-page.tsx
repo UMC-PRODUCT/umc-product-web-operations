@@ -14,6 +14,7 @@ import {
 } from "../model/normalize-notice-create-form"
 import {
   isNoticeSuperAdminContext,
+  isTemporaryChapterSchoolExecutiveDual,
   type NoticeAdminAccessContext,
 } from "../model/notice-admin-access-context"
 import {
@@ -50,6 +51,7 @@ import {
 } from "../model/notice-outcomes"
 import {
   isNoticeSchoolExecutiveContext,
+  resolveNoticeCreateDualSchoolTargetLock,
   resolveNoticeSchoolExecutiveLock,
 } from "../model/notice-school-executive-access"
 import {
@@ -182,12 +184,18 @@ export function NoticeCreatePage({
     [adminSession],
   )
 
+  /** 임시(#83): 겸직 시 공지 작성 대상만 본교로 한정 */
+  const temporaryDualSchoolTargetLock = useMemo(
+    () => isTemporaryChapterSchoolExecutiveDual(adminSession),
+    [adminSession],
+  )
+
   const chapterPresidentChallengerOnly = useMemo(
     () =>
-      noticeCreateSuperAdmin
+      noticeCreateSuperAdmin || temporaryDualSchoolTargetLock
         ? false
         : isNoticeChapterPresidentChallengerContext(adminSession),
-    [adminSession, noticeCreateSuperAdmin],
+    [adminSession, noticeCreateSuperAdmin, temporaryDualSchoolTargetLock],
   )
 
   const schoolStaffChallengerOnly = useMemo(
@@ -236,7 +244,7 @@ export function NoticeCreatePage({
   )
 
   const chapterPresidentLockResult = useMemo(() => {
-    if (noticeCreateSuperAdmin) {
+    if (noticeCreateSuperAdmin || temporaryDualSchoolTargetLock) {
       return { status: "not-applicable" as const }
     }
 
@@ -244,7 +252,12 @@ export function NoticeCreatePage({
       adminSession,
       organizationLists,
     )
-  }, [adminSession, noticeCreateSuperAdmin, organizationLists])
+  }, [
+    adminSession,
+    noticeCreateSuperAdmin,
+    organizationLists,
+    temporaryDualSchoolTargetLock,
+  ])
 
   const chapterPresidentUnresolved =
     chapterPresidentLockResult.status === "unresolved"
@@ -269,9 +282,21 @@ export function NoticeCreatePage({
     if (
       chapterPresidentCreateLock != null ||
       session.gisuId == null ||
-      schoolStaffChallengerOnly ||
-      !isNoticeSchoolExecutiveContext(adminSession)
+      schoolStaffChallengerOnly
     ) {
+      return null
+    }
+
+    if (temporaryDualSchoolTargetLock) {
+      return (
+        resolveNoticeCreateDualSchoolTargetLock(adminSession, organizationLists)
+          ?.schoolId ??
+        adminSession.schoolId ??
+        null
+      )
+    }
+
+    if (!isNoticeSchoolExecutiveContext(adminSession)) {
       return null
     }
 
@@ -285,6 +310,7 @@ export function NoticeCreatePage({
     organizationLists,
     schoolStaffChallengerOnly,
     session.gisuId,
+    temporaryDualSchoolTargetLock,
   ])
 
   const schoolStaffLockedSchoolId = useMemo(() => {
