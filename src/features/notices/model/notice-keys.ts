@@ -6,4 +6,6 @@ export const noticeKeys = {
   details: () => [...noticeKeys.all, "detail"] as const,
   detail: (noticeId: number | string) =>
     [...noticeKeys.details(), noticeId] as const,
+  voteParticipants: (noticeId: number | string) =>
+    [...noticeKeys.details(), noticeId, "vote-participants"] as const,
 }

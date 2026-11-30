@@ -2,6 +2,8 @@ import { api } from "@/shared/api/client"
 import { hasResponseBody } from "@/shared/api/has-response-body"
 import { unwrapApiResult } from "@/shared/api/unwrap-api-result"
 
+import type { GetNoticeVoteParticipantsResponse } from "./notice-api.types"
+
 export type SubmitNoticeVoteResponseRequest = {
   optionIds: number[]
 }
@@ -31,4 +33,18 @@ export async function updateNoticeVoteResponse(
   if (hasResponseBody(data)) {
     unwrapApiResult<null>(data)
   }
+}
+
+/** GET /v1/notices/{noticeId}/vote/participants */
+export async function getNoticeVoteParticipants(
+  noticeId: number,
+  optionId?: number,
+): Promise<GetNoticeVoteParticipantsResponse> {
+  const { data } = await api.get<unknown>(
+    `/v1/notices/${noticeId}/vote/participants`,
+    {
+      params: optionId != null ? { optionId } : undefined,
+    },
+  )
+  return unwrapApiResult<GetNoticeVoteParticipantsResponse>(data)
 }
