@@ -1,6 +1,6 @@
 import "./notice-create-publish-dialog.css"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { Dialog, useToast } from "@umc-product/react"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -43,6 +43,7 @@ import {
   readNoticeCreatePublishProgress,
   writeNoticeCreatePublishProgress,
 } from "../model/notice-create-publish-progress-storage"
+import { noticeKeys } from "../model/notice-keys"
 import { noticeListOrganizationQueryOptions } from "../model/notice-list-organization-query"
 import {
   NOTICE_CREATE_FORBIDDEN_TOAST_MESSAGE,
@@ -94,6 +95,7 @@ export function NoticeCreatePage({
   session,
 }: NoticeCreatePageProps) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const [form, setForm] = useState<NoticeCreateFormState>(
     INITIAL_NOTICE_CREATE_FORM,
@@ -549,9 +551,15 @@ export function NoticeCreatePage({
     })
   }
 
+  const invalidateNoticeLists = () =>
+    queryClient.invalidateQueries({ queryKey: noticeKeys.lists() })
+
   const submitMutation = useMutation({
     mutationFn: submitNoticeCreate,
     onSuccess: async (outcome, variables) => {
+      // 실패 결과여도 일부 공지는 이미 생성됐을 수 있어 목록 캐시를 항상 무효화한다.
+      await invalidateNoticeLists()
+
       if (outcome.kind === "success") {
         submitProgressRef.current = null
         writeNoticeCreatePublishProgress(null)
@@ -603,6 +611,7 @@ export function NoticeCreatePage({
       }
     },
     onError: async () => {
+      await invalidateNoticeLists()
       await navigateToListWithPublishFailureToast(submitProgressRef.current)
     },
   })

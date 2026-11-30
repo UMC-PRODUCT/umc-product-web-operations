@@ -7,6 +7,7 @@ import { getServerErrorMessage } from "@/shared/api/server-error"
 
 import { deleteNoticeById } from "../model/delete-notice"
 import { isNoticeNetworkError } from "../model/notice-api-error"
+import { noticeKeys } from "../model/notice-keys"
 import { syncNoticeViewCountInListCaches } from "../model/notice-list-query"
 import { parseNoticeListAudience } from "../model/notice-list-route-search"
 import { buildNoticeLocationState } from "../model/notice-location-state"
@@ -103,6 +104,10 @@ export function NoticeDetailPage({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const deleteMutation = useMutation({
     mutationFn: deleteNoticeById,
+    onSuccess: async (_data, noticeId) => {
+      queryClient.removeQueries({ queryKey: noticeKeys.detail(noticeId) })
+      await queryClient.invalidateQueries({ queryKey: noticeKeys.lists() })
+    },
   })
   const deleteDialogFocusStore = useRef<HTMLElement | null>(null)
 
