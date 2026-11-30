@@ -37,8 +37,8 @@ describe("central create target baselines on uncheck", () => {
     ).toMatchObject({
       challengerEnabled: false,
       staffEnabled: false,
-      gisuMode: "all",
-      orgMode: "umc",
+      gisuMode: null,
+      orgMode: null,
       parts: [],
     })
   })

@@ -275,11 +275,92 @@ describe("normalizeNoticeCreateForm", () => {
 
   it("기수에서 허용되지 않는 파트를 제거한다", () => {
     const result = normalizeNoticeCreateForm(
-      createForm({ parts: ["WEB", "WEB_PRODUCT_ENGINEER"] }),
+      createForm({
+        challengerEnabled: true,
+        gisuMode: "specific",
+        targetGisuId: 9,
+        orgMode: "umc",
+        parts: ["WEB", "WEB_PRODUCT_ENGINEER"],
+      }),
       BASE_CONTEXT,
     )
 
     expect(result.parts).toEqual(["WEB_PRODUCT_ENGINEER"])
+  })
+
+  it("학교 회장단 잠금이 있어도 공지 종류 미선택이면 대상을 채우지 않는다", () => {
+    const result = normalizeNoticeCreateForm(createForm(), {
+      ...BASE_CONTEXT,
+      schoolExecutiveCreateLock: { schoolId: 7, targetGisuId: 9 },
+    })
+
+    expect(result).toMatchObject({
+      gisuMode: null,
+      orgMode: null,
+      targetGisuId: null,
+      schoolId: null,
+    })
+  })
+
+  it("학교 회장단이 챌린저를 선택하면 본교 잠금이 적용된다", () => {
+    const result = normalizeNoticeCreateForm(
+      createForm({ challengerEnabled: true }),
+      {
+        ...BASE_CONTEXT,
+        schoolExecutiveCreateLock: { schoolId: 7, targetGisuId: 9 },
+      },
+    )
+
+    expect(result).toMatchObject({
+      gisuMode: "specific",
+      targetGisuId: 9,
+      orgMode: "school",
+      schoolId: 7,
+    })
+  })
+
+  it("공지 종류 선택을 해제하면 선택된 대상도 취소된다", () => {
+    const selected = normalizeNoticeCreateForm(
+      createForm({
+        challengerEnabled: true,
+        gisuMode: "specific",
+        targetGisuId: 9,
+        orgMode: "umc",
+      }),
+      BASE_CONTEXT,
+    )
+    const result = normalizeNoticeCreateForm(
+      { ...selected, challengerEnabled: false },
+      BASE_CONTEXT,
+    )
+
+    expect(result).toMatchObject({
+      gisuMode: null,
+      orgMode: null,
+      targetGisuId: null,
+      parts: [],
+    })
+  })
+
+  it("공지 종류 미선택이면 대상 선택을 비운다", () => {
+    const result = normalizeNoticeCreateForm(
+      createForm({
+        challengerEnabled: false,
+        staffEnabled: false,
+        gisuMode: "specific",
+        orgMode: "school",
+        schoolId: 7,
+        parts: ["PLAN"],
+      }),
+      BASE_CONTEXT,
+    )
+
+    expect(result).toMatchObject({
+      gisuMode: null,
+      orgMode: null,
+      schoolId: null,
+      parts: [],
+    })
   })
 })
 

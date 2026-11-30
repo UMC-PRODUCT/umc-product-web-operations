@@ -102,8 +102,12 @@ export function NoticeCreateTargetSection({
     schoolExecutiveLocked,
     schoolStaffLocked,
     noticeCreateSuperAdmin,
+    targetControlsDisabled,
     targetGisuLocked,
   } = locks
+
+  const targetInteractionLocked =
+    targetControlsDisabled || lockAudienceAndTarget
 
   const centralHqChallengerExpanded = isNoticeCentralHqChallengerTargetExpanded(
     centralLeadStaffChipRestricted,
@@ -147,6 +151,7 @@ export function NoticeCreateTargetSection({
       NOTICE_CREATE_GISU_MODE_OPTIONS.map((option) => ({
         ...option,
         disabled:
+          targetControlsDisabled ||
           (targetGisuLocked && option.value !== effectiveGisuMode) ||
           (form.staffEnabled &&
             !form.challengerEnabled &&
@@ -164,6 +169,7 @@ export function NoticeCreateTargetSection({
       form.challengerEnabled,
       form.staffEnabled,
       noticeCreateSuperAdmin,
+      targetControlsDisabled,
       targetGisuLocked,
     ],
   )
@@ -242,11 +248,13 @@ export function NoticeCreateTargetSection({
 
   const orgModeOptions = useMemo(() => {
     const disableChapterAndSchoolForAllGisu =
-      form.gisuMode === "all" && !challengerUmcOnlyOrg
+      (form.gisuMode == null || form.gisuMode === "all") &&
+      !challengerUmcOnlyOrg
 
     return NOTICE_CREATE_ORG_MODE_OPTIONS.map((option) => ({
       ...option,
       disabled:
+        targetControlsDisabled ||
         (challengerUmcOnlyOrg &&
           (option.value === "chapter" || option.value === "school")) ||
         (chapterPresidentChallengerActive &&
@@ -276,15 +284,21 @@ export function NoticeCreateTargetSection({
     schoolOrgLocked,
     showChallengerChapterOrg,
     showChallengerSchoolOrg,
+    targetControlsDisabled,
   ])
 
   const showPartSelection =
-    canNoticeCreateUsePartSelection(form, sessionGisuId, {
+    !targetControlsDisabled &&
+    (canNoticeCreateUsePartSelection(form, sessionGisuId, {
       centralHqChallengerExpanded,
     }) ||
-    (schoolStaffPartsRequired && form.challengerEnabled)
+      (schoolStaffPartsRequired && form.challengerEnabled))
 
   const togglePart = (part: NoticeCreatePartOption["value"]) => {
+    if (targetInteractionLocked) {
+      return
+    }
+
     onChange({
       parts: form.parts.includes(part)
         ? form.parts.filter((item) => item !== part)
@@ -304,8 +318,9 @@ export function NoticeCreateTargetSection({
           <div className="flex flex-wrap items-center gap-(--umc-spacing-gap-20)">
             <OptionButtonGroup
               aria-label="기수 범위"
+              disabled={targetControlsDisabled}
               onValueChange={(value) => {
-                if (targetGisuLocked) {
+                if (targetInteractionLocked || targetGisuLocked) {
                   return
                 }
 
@@ -330,10 +345,11 @@ export function NoticeCreateTargetSection({
               options={gisuModeOptions}
               size="sm"
               type="single"
-              value={effectiveGisuMode}
+              // undefined면 uncontrolled로 첫 옵션이 선택된 것처럼 보일 수 있어 null로 비운다.
+              value={targetControlsDisabled ? null : effectiveGisuMode}
               variant="weak"
             />
-            {effectiveGisuMode === "specific" ? (
+            {!targetControlsDisabled && effectiveGisuMode === "specific" ? (
               <div
                 className={
                   targetGisuLocked
@@ -344,8 +360,12 @@ export function NoticeCreateTargetSection({
                 <Select
                   aria-label="대상 기수"
                   className="w-auto shrink-0"
-                  disabled={isOrganizationLoading}
+                  disabled={isOrganizationLoading || targetControlsDisabled}
                   onValueChange={(value) => {
+                    if (targetInteractionLocked) {
+                      return
+                    }
+
                     if (!value) {
                       onChange({ targetGisuId: null, parts: [] })
                       return
@@ -393,8 +413,13 @@ export function NoticeCreateTargetSection({
             <div className="flex flex-wrap items-center gap-(--umc-spacing-gap-20)">
               <OptionButtonGroup
                 aria-label="조직 범위"
+                disabled={targetControlsDisabled}
                 onValueChange={(value) => {
-                  if (chapterPresidentChallengerActive || schoolOrgLocked) {
+                  if (
+                    targetInteractionLocked ||
+                    chapterPresidentChallengerActive ||
+                    schoolOrgLocked
+                  ) {
                     return
                   }
 
@@ -407,18 +432,25 @@ export function NoticeCreateTargetSection({
                 options={orgModeOptions}
                 size="sm"
                 type="single"
-                value={form.orgMode}
+                value={targetControlsDisabled ? null : form.orgMode}
                 variant="weak"
               />
-              {form.orgMode === "chapter" && showChallengerChapterOrg ? (
+              {!targetControlsDisabled &&
+              form.orgMode === "chapter" &&
+              showChallengerChapterOrg ? (
                 <Select
                   aria-label="지부"
                   className="w-auto shrink-0"
                   disabled={
-                    isOrganizationLoading || chapterPresidentChallengerActive
+                    isOrganizationLoading ||
+                    chapterPresidentChallengerActive ||
+                    targetControlsDisabled
                   }
                   onValueChange={(value) => {
-                    if (chapterPresidentChallengerActive) {
+                    if (
+                      targetInteractionLocked ||
+                      chapterPresidentChallengerActive
+                    ) {
                       return
                     }
 
@@ -450,16 +482,21 @@ export function NoticeCreateTargetSection({
                   variant="filter"
                 />
               ) : null}
-              {form.orgMode === "school" &&
+              {!targetControlsDisabled &&
+              form.orgMode === "school" &&
               (showChallengerSchoolOrg ||
                 (form.staffEnabled &&
                   canStaffNoticeUseSchoolOrg(form.staffScope))) ? (
                 <Select
                   aria-label="학교"
                   className="w-auto shrink-0"
-                  disabled={isOrganizationLoading || schoolOrgLocked}
+                  disabled={
+                    isOrganizationLoading ||
+                    schoolOrgLocked ||
+                    targetControlsDisabled
+                  }
                   onValueChange={(value) => {
-                    if (schoolOrgLocked) {
+                    if (targetInteractionLocked || schoolOrgLocked) {
                       return
                     }
 
@@ -518,6 +555,7 @@ export function NoticeCreateTargetSection({
                 <Checkbox
                   checked={form.parts.includes(part.value)}
                   color={form.parts.includes(part.value) ? "brand" : "neutral"}
+                  disabled={targetControlsDisabled}
                   key={part.value}
                   labelPlacement="end"
                   onCheckedChange={() => {

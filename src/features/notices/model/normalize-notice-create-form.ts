@@ -8,6 +8,11 @@ import {
   canNoticeCreateUseChallengerPartSelection,
 } from "./notice-challenger-target-rules"
 import { applyNoticeChapterPresidentCreateFormLock } from "./notice-chapter-president-access"
+import {
+  clearNoticeCreateTargetSelection,
+  defaultNoticeCreateTargetSelection,
+  isNoticeCreateAudienceUnset,
+} from "./notice-create-form"
 import { filterNoticeCreateParts } from "./notice-create-part-options"
 import {
   applyNoticeSchoolExecutiveChallengerCreateLock,
@@ -53,6 +58,20 @@ export type NormalizeNoticeCreateFormContext = {
   staffNoticeCreateEnabled?: boolean
 }
 
+function syncNoticeCreateTargetSelectionWithAudience(
+  form: NoticeCreateFormState,
+): NoticeCreateFormState {
+  if (isNoticeCreateAudienceUnset(form)) {
+    return clearNoticeCreateTargetSelection(form)
+  }
+
+  if (form.gisuMode == null || form.orgMode == null) {
+    return { ...form, ...defaultNoticeCreateTargetSelection() }
+  }
+
+  return form
+}
+
 /**
  * 공지 작성 폼에 권한 잠금·기수·파트 보정을 순서대로 적용한다.
  * 변경이 없으면 입력과 같은 참조를 반환한다.
@@ -70,6 +89,10 @@ export function normalizeNoticeCreateForm(
   }
 
   if (context.noticeCreateSuperAdmin) {
+    next = syncNoticeCreateTargetSelectionWithAudience(next)
+    if (isNoticeCreateAudienceUnset(next)) {
+      return next
+    }
     const nextParts = filterNoticeCreateParts(
       next.parts,
       context.contextGeneration,
@@ -96,6 +119,8 @@ export function normalizeNoticeCreateForm(
   ) {
     next = { ...next, challengerEnabled: true, staffEnabled: false }
   }
+
+  next = syncNoticeCreateTargetSelectionWithAudience(next)
 
   if (
     (context.centralLeadStaffChipRestricted ||
@@ -253,7 +278,8 @@ export function normalizeNoticeCreateForm(
     next = { ...next, parts: nextParts }
   }
 
-  return next
+  // 역할 잠금(학교 회장단 등)이 대상을 채워도, 공지 종류가 없으면 대상은 비운다.
+  return syncNoticeCreateTargetSelectionWithAudience(next)
 }
 
 /** 잠금이 없을 때 대상 기수가 바뀌면 지부·학교 선택을 비운다 */
