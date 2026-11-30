@@ -294,14 +294,14 @@ export function isNoticeCentralUnrestrictedCreateContext(
   return session.roleTypes.some((role) => CENTRAL_NOTICE_CREATE_ROLES.has(role))
 }
 
-/** 챌린저·운영진 모두 off — 작성 폼 기본 대상 */
+/** 챌린저·운영진 모두 off — 대상 선택 없음 */
 export function centralCreateTargetBaselineNeither(): Partial<NoticeCreateFormState> {
   return {
     challengerEnabled: false,
     staffEnabled: false,
-    gisuMode: "all",
+    gisuMode: null,
     targetGisuId: null,
-    orgMode: "umc",
+    orgMode: null,
     chapterId: null,
     schoolId: null,
     parts: [],

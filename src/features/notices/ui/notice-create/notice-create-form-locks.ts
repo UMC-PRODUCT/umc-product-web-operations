@@ -3,6 +3,7 @@ import {
   isNoticeCentralHqStaffGisuLocked,
   isNoticeCentralLeadStaffOrgRowHidden,
 } from "../../model/notice-central-create-access"
+import { isNoticeCreateAudienceUnset } from "../../model/notice-create-form"
 
 import type { NoticeCreateFormState } from "../../model/notice-create-form"
 
@@ -37,6 +38,11 @@ export type NoticeCreateFormLocks = {
   chapterPresidentChallengerActive: boolean
   schoolExecutiveStaffActive: boolean
   targetGisuLocked: boolean
+  /**
+   * 공지 종류 미선택(#87): 대상 컨트롤 전부 disabled.
+   * 기존 역할 잠금과 별개로, 챌린저/운영진이 모두 꺼져 있을 때만 true.
+   */
+  targetControlsDisabled: boolean
   /** 수정 화면: 공지 종류·대상 잠금 */
   lockAudienceAndTarget: boolean
   /** HQ_ADMIN: 중앙 운영진·학교 운영진 칩 비활성 */
@@ -73,6 +79,8 @@ export function resolveNoticeCreateFormLocks(input: {
 }): NoticeCreateFormLocks {
   const isEditMode = input.mode === "edit"
 
+  const targetControlsDisabled = isNoticeCreateAudienceUnset(input.form)
+
   if (input.noticeCreateSuperAdmin) {
     return {
       centralAdminStaffChipRestricted: false,
@@ -94,6 +102,7 @@ export function resolveNoticeCreateFormLocks(input: {
       schoolExecutiveCreateLock: null,
       schoolExecutiveLocked: false,
       schoolExecutiveStaffActive: false,
+      targetControlsDisabled,
       targetGisuLocked: false,
     }
   }
@@ -142,6 +151,7 @@ export function resolveNoticeCreateFormLocks(input: {
     schoolExecutiveCreateLock: input.schoolExecutiveCreateLock,
     schoolExecutiveLocked,
     schoolExecutiveStaffActive,
+    targetControlsDisabled,
     targetGisuLocked: input.noticeCreateSuperAdmin
       ? false
       : chapterPresidentChallengerActive ||

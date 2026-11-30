@@ -37,7 +37,7 @@ export function buildNoticeCreateSummary(
   const targetParts: string[] = []
   if (form.gisuMode === "all") {
     targetParts.push("전체 기수")
-  } else if (labels.gisuLabel) {
+  } else if (form.gisuMode != null && labels.gisuLabel) {
     targetParts.push(labels.gisuLabel)
   }
 
