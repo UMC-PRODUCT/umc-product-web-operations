@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import {
   Button,
@@ -22,7 +22,7 @@ import {
   getVoteOptionProgressPercent,
   shouldCancelNoticeVoteOnLeave,
 } from "../model/notice-poll-vote"
-import { resolveNoticeVoteOptionVotersForDisplay } from "../model/notice-vote-option-voters-mock"
+import { noticeVoteParticipantsQueryOptions } from "../model/notice-vote-participants-query"
 import {
   cancelNoticeVoteResponse,
   saveNoticeVoteResponse,
@@ -145,8 +145,6 @@ function VoteOptionVoteCount({
     )
   }
 
-  const displayVoters = resolveNoticeVoteOptionVotersForDisplay(voters)
-
   return (
     <div
       className="relative inline-flex shrink-0 items-start gap-(--umc-spacing-gap-2)"
@@ -173,7 +171,7 @@ function VoteOptionVoteCount({
       <NoticeDetailVoteOptionVotersDropdown
         open={isVotersOpen}
         optionLabel={optionLabel}
-        voters={displayVoters}
+        voters={voters ?? []}
       />
     </div>
   )
@@ -188,6 +186,7 @@ type VoteOptionResultRowProps = {
   onVotersOpenChange: (open: boolean) => void
   option: NoticePollOption
   progressPercent: number
+  voters: NoticeVoteOptionVoter[]
 }
 
 function getResultCheckboxState(
@@ -247,6 +246,7 @@ function VoteOptionResultRow({
   onVotersOpenChange,
   option,
   progressPercent,
+  voters,
 }: VoteOptionResultRowProps) {
   const resultCheckbox = getResultCheckboxState(
     isLeading,
@@ -271,7 +271,7 @@ function VoteOptionResultRow({
           onVotersOpenChange={onVotersOpenChange}
           optionLabel={option.label}
           voteCount={option.voteCount}
-          voters={option.voters}
+          voters={voters}
         />
       </div>
       <ProgressBar
@@ -376,12 +376,24 @@ export function NoticeDetailVoteCard({
     }
   }, [isPreview])
 
+  const parsedNoticeId = Number(noticeId)
   const isClosed = status === "closed"
   const canVote =
     !isPreview && !isAttached && !isClosed && (!hasEverVoted || isRevoting)
   const isInputMode = canVote
   const showResults = isAttached || isClosed || (hasEverVoted && !isRevoting)
   const isNamedVote = !poll.isAnonymous
+  const canLoadVoteParticipants =
+    !isPreview &&
+    isNamedVote &&
+    showResults &&
+    Number.isFinite(parsedNoticeId) &&
+    parsedNoticeId > 0
+  const voteParticipantsQuery = useQuery({
+    ...noticeVoteParticipantsQueryOptions(parsedNoticeId),
+    enabled: canLoadVoteParticipants,
+  })
+  const votersByOptionId = voteParticipantsQuery.data ?? {}
   const leadingOptionIds = useMemo(
     () => getLeadingOptionIds(options),
     [options],
@@ -438,6 +450,20 @@ export function NoticeDetailVoteCard({
       setViewerSelection(result.viewerSelection)
       setHasEverVoted(true)
       setIsRevoting(false)
+
+      if (!isPreview && Number.isFinite(parsedNoticeId)) {
+        const detailKey = noticeKeys.detail(parsedNoticeId)
+        await queryClient.invalidateQueries({ queryKey: detailKey })
+        await queryClient.refetchQueries({ queryKey: detailKey })
+        await router.invalidate({
+          filter: (match) => match.routeId === "/_admin/notices/$noticeId",
+        })
+        if (isNamedVote) {
+          void queryClient.invalidateQueries({
+            queryKey: noticeKeys.voteParticipants(parsedNoticeId),
+          })
+        }
+      }
     } catch (error) {
       showNoticeErrorToast(
         toast,
@@ -563,6 +589,7 @@ export function NoticeDetailVoteCard({
                 }}
                 option={option}
                 progressPercent={getVoteOptionProgressPercent(option, options)}
+                voters={votersByOptionId[option.id] ?? []}
               />
             ))}
           </ul>

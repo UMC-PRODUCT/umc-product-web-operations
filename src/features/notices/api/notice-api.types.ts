@@ -227,3 +227,22 @@ export type AddNoticeVoteResponse = {
   noticeVoteId: number
   voteId: number
 }
+
+/**기명 투표 선택지별 참여자 */
+export type NoticeVoteParticipantInfo = {
+  memberId: number
+  name?: string | null
+  nickname?: string | null
+  organizationName?: string | null
+  profileImageUrl?: string | null
+}
+
+export type NoticeVoteParticipantsOption = {
+  content: string
+  optionId: number
+  participants: NoticeVoteParticipantInfo[]
+}
+
+export type GetNoticeVoteParticipantsResponse = {
+  options: NoticeVoteParticipantsOption[]
+}

@@ -24,7 +24,6 @@ export type NoticePollOption = {
   label: string
   progressPercent: number
   voteCount: number
-  /** 기명투표 시 옵션별 투표자 (API `selectedMembers`) */
   voters?: NoticeVoteOptionVoter[]
 }
 
