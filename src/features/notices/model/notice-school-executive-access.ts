@@ -1,5 +1,6 @@
 import {
   isNoticeSuperAdminContext,
+  isTemporaryChapterSchoolExecutiveDual,
   type NoticeAdminAccessContext,
 } from "./notice-admin-access-context"
 import { encodeChapterScope, encodeSchoolScope } from "./notice-scope-filter"
@@ -70,17 +71,10 @@ function resolveChapterForSchool(
   return null
 }
 
-export function resolveNoticeSchoolExecutiveLock(
-  session: Pick<
-    NoticeAdminAccessContext,
-    "isSuperAdmin" | "scope" | "roleTypes" | "schoolId" | "schoolName"
-  >,
-  organization: NoticeListOrganizationOptions | null | undefined,
+function resolveNoticeSchoolTargetLock(
+  session: Pick<NoticeAdminAccessContext, "schoolId" | "schoolName">,
+  organization: NoticeListOrganizationOptions,
 ): NoticeSchoolExecutiveLock | null {
-  if (!isNoticeSchoolExecutiveContext(session) || organization == null) {
-    return null
-  }
-
   if (session.schoolId == null) {
     return null
   }
@@ -109,6 +103,38 @@ export function resolveNoticeSchoolExecutiveLock(
     schoolName,
     schoolScope,
   }
+}
+
+export function resolveNoticeSchoolExecutiveLock(
+  session: Pick<
+    NoticeAdminAccessContext,
+    "isSuperAdmin" | "scope" | "roleTypes" | "schoolId" | "schoolName"
+  >,
+  organization: NoticeListOrganizationOptions | null | undefined,
+): NoticeSchoolExecutiveLock | null {
+  if (!isNoticeSchoolExecutiveContext(session) || organization == null) {
+    return null
+  }
+
+  return resolveNoticeSchoolTargetLock(session, organization)
+}
+
+/**
+ * 공지 작성 전용(#83): 지부장·회장 겸직 시 대상을 본교로 고정한다.
+ * 목록 필터·기타 권한에는 영향 없음.
+ */
+export function resolveNoticeCreateDualSchoolTargetLock(
+  session: Pick<
+    NoticeAdminAccessContext,
+    "isSuperAdmin" | "scope" | "roleTypes" | "schoolId" | "schoolName"
+  >,
+  organization: NoticeListOrganizationOptions | null | undefined,
+): NoticeSchoolExecutiveLock | null {
+  if (!isTemporaryChapterSchoolExecutiveDual(session) || organization == null) {
+    return null
+  }
+
+  return resolveNoticeSchoolTargetLock(session, organization)
 }
 
 export function applyNoticeSchoolExecutiveChallengerCreateLock(input: {
