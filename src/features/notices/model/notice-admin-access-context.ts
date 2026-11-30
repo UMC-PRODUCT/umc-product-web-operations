@@ -37,7 +37,7 @@ export function isNoticeSuperAdminContext(
 export function isTemporaryChapterSchoolExecutiveDual(
   session: Pick<NoticeAdminAccessContext, "isSuperAdmin" | "roleTypes">,
 ): boolean {
-  if (isNoticeSuperAdminContext(session)) {
+  if (session.isSuperAdmin) {
     return false
   }
   if (session.roleTypes.some((role) => CENTRAL_ROLES.has(role))) {
